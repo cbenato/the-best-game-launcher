@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#5a6bff"/><stop offset="1" stop-color="#2a36d9"/></linearGradient>
+<mask id="m"><rect width="1024" height="1024" fill="#fff"/><polygon points="512.0,128.0 564.9,245.2 692.7,259.3 597.6,345.8 623.7,471.7 512.0,408.0 400.3,471.7 426.4,345.8 331.3,259.3 459.1,245.2" stroke="#000" stroke-width="92" stroke-linejoin="round"/><g transform="translate(0 110) scale(1.0)"><path d="M322 410h52v52h52v52h-52v52h-52v-52h-52v-52h52z"/><circle cx="724" cy="440" r="37"/><circle cx="652" cy="530" r="37"/></g></mask>
+</defs>
+<rect width="1024" height="1024" rx="232" fill="url(#g)"/>
+<g mask="url(#m)"><path transform="translate(0 110) scale(1.0)" d="M330 300C400 300 420 330 470 330L554 330C604 330 624 300 694 300C810 300 860 420 890 590C910 710 870 790 800 790C730 790 700 720 650 660C630 635 610 625 580 625L444 625C414 625 394 635 374 660C324 720 294 790 224 790C154 790 114 710 134 590C164 420 214 300 330 300Z" fill="#fff"/></g>
+<polygon points="512.0,128.0 564.9,245.2 692.7,259.3 597.6,345.8 623.7,471.7 512.0,408.0 400.3,471.7 426.4,345.8 331.3,259.3 459.1,245.2" fill="#ffc933" stroke="#ffc933" stroke-width="30" stroke-linejoin="round"/>
+</svg>

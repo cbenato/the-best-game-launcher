@@ -1,0 +1,19 @@
+/* This file is applied on top of the launcher. Save it and choose the theme again to see the change.
+
+   Colors and sizes: --bg, --text, --accent, --on-accent, --panel, --line, --control, --muted, --focus,
+   --card (cover width) and --radius (corners).
+   Parts of the screen: .titlebar, .topbar, .sections, .chips, .grid, .card, .cover, .featured, .details, .settings.
+   Full-screen mode: start the rule with .tv.
+   Images and fonts: only files from this folder, like url("background.jpg"). Internet addresses are ignored. */
+
+.topbar {
+  background: linear-gradient(90deg, color-mix(in oklab, var(--bg) 88%, var(--accent)), var(--bg) 60%);
+}
+
+.card h3 {
+  text-align: center;
+}
+
+.card p {
+  text-align: center;
+}

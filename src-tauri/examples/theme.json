@@ -1,0 +1,5 @@
+{
+  "name": "Example: sunset",
+  "author": "You",
+  "look": { "theme": "custom", "color": "#1d1224", "accent": "#ff8a3d", "corners": "round", "font": "default" }
+}

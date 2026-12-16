@@ -1,0 +1,54 @@
+# Builds and dependencies
+target/
+release/
+dist/
+node_modules/
+src-tauri/gen/
+
+# Secrets
+.env*
+*.pem
+*.key
+*.pfx
+*.p12
+id_rsa*
+credentials.json
+secrets.*
+
+# Data of people who use the launcher
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
+*.bak
+*.clbackup
+portable.txt
+/data/
+cache/
+played.txt
+
+# Loose files
+*.log
+*.zip
+*.exe
+*.msi
+*.msix
+*.7z
+*.rar
+*.pdb
+*.mp4
+*.mp3
+*.wav
+print-*.png
+
+# Editors and system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local tools and profiles
+.claude/
+CLAUDE.md
+demo.ps1
+scripts/seed-demo.mjs

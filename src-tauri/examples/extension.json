@@ -1,0 +1,6 @@
+{
+  "name": "Example: log what was played",
+  "description": "Writes a line to played.txt, in this folder, when a game closes.",
+  "event": "game-exit",
+  "run": "log-played.bat"
+}

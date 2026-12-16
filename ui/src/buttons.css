@@ -1,0 +1,82 @@
+/* The launcher's buttons, in one place (Button.tsx).
+   Height: 32, 40 and 48 px, which grow together in full screen. One primary button per area. */
+:root, .dark {
+  --btn-radius: .65rem;
+  --danger: light-dark(#a8141c, #ffa1a1);
+}
+.btn { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-width: 2.5rem; min-height: 2.5rem; padding: .35rem 1rem; border-radius: var(--btn-radius); background: var(--control); color: var(--text); font-size: .95rem; font-weight: 600; line-height: 1.2; white-space: nowrap; transition: transform .14s ease-out, box-shadow .14s ease-out; }
+.btn[hidden] { display: none; }
+.btn .icon-line, .btn .star { flex: none; width: 1.25rem; height: 1.25rem; margin-left: -.15rem; stroke-width: 1.9; }
+.btn .star { padding: .08rem; }
+.btn.s { min-width: 2rem; min-height: 2rem; padding: .2rem .7rem; font-size: .85rem; }
+.btn.s .icon-line { width: 1.1rem; height: 1.1rem; }
+/* The small one is 32 px but accepts clicks within 40. */
+.btn.s::after { content: ''; position: absolute; inset: -4px 0; }
+.btn.l { min-height: 3rem; padding: .5rem 1.5rem; font-size: 1.1rem; font-weight: 700; }
+.btn.l .icon-line { width: 1.5rem; height: 1.5rem; }
+.btn.primary .icon-line { fill: none; }
+.btn.only-icon { padding: 0; }
+.btn.only-icon .icon-line { margin: 0; }
+
+/* State layer: lightens on the dark theme and darkens on the light one. */
+.btn::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity .14s ease-out; }
+.btn:hover::before, .btn[aria-expanded=true]::before { opacity: .1; }
+.btn:active:not(:disabled) { transform: scale(.98); }
+.btn:active::before { opacity: .18; }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn:disabled:not(.busy)::before { display: none; }
+.btn.busy { opacity: .75; cursor: progress; }
+
+.btn.primary { background: var(--accent); color: var(--on-accent); }
+.btn.primary:hover::before { opacity: .14; }
+.btn.subtle { background: none; }
+.btn.subtle:not([aria-pressed=true]) { color: var(--muted); }
+.btn.subtle:is(:hover, :focus):not(:disabled) { color: var(--text); }
+.btn.danger { background: none; color: var(--danger); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 45%, transparent); }
+.btn.confirm { background: #c0262f; color: #fff; }
+/* On: background and outline in the accent color, besides the icon or text that changes. */
+.btn[aria-pressed=true] { background: color-mix(in oklab, var(--accent) 30%, var(--bg)); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--focus); }
+.btn[aria-pressed=true] .star { color: light-dark(#8a5a00, #ffd25e); }
+.contrast .btn:not(.primary, .confirm) { box-shadow: inset 0 0 0 1.5px var(--line); }
+.contrast .btn[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--text); }
+
+/* From a distance, focus also grows a little. */
+.tv .btn:focus:not(:active) { z-index: 1; transform: scale(1.05); }
+
+.spinner { flex: none; width: 1.1rem; height: 1.1rem; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+
+/* Over the art, light or dark, Back has its own background. */
+.page-back { position: sticky; z-index: 3; top: 1.2rem; height: 0; padding-left: 1.5rem; }
+.page-back .btn { background: #1b1d24; color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5), 0 2px 12px rgba(0, 0, 0, .5); }
+
+/* Tooltip for icon-only buttons: also appears on controller focus, which has no pointer. */
+[data-tip]:is(:hover, :focus-visible)::after, .keys [data-tip]:focus::after { content: attr(data-tip); position: absolute; z-index: 5; top: calc(100% + .5rem); right: 0; padding: .35rem .65rem; border-radius: .45rem; background: var(--text); color: var(--bg); font-size: .8rem; font-weight: 600; pointer-events: none; animation: tip .14s ease-out .35s backwards; }
+@keyframes tip { from { opacity: 0; } }
+.tools { display: flex; gap: .15rem; }
+.tools + .tools { padding-left: .6rem; border-left: 1px solid var(--line); }
+
+/* One option among few, in a single control. */
+.segments { display: flex; flex-wrap: wrap; gap: .15rem; padding: .2rem; border-radius: calc(var(--btn-radius) + .1rem); background: var(--control); }
+.segments button { min-height: 2.1rem; padding: .2rem .8rem; border-radius: .5rem; color: var(--muted); font-size: .9rem; font-weight: 600; white-space: nowrap; transition: transform .14s ease-out; }
+.segments button:hover { color: var(--text); }
+.segments button:active { transform: scale(.98); }
+.segments button[aria-pressed=true] { background: color-mix(in oklab, var(--accent) 34%, var(--bg)); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--focus); }
+
+/* Controller button, or key, inside the button. */
+.glyphs { display: inline-flex; gap: .25rem; }
+.glyphs kbd { display: inline-grid; place-items: center; min-width: 1.45rem; height: 1.45rem; padding: 0 .35rem; border-radius: .35rem; background: #14161d; color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); font: 700 .75rem/1 system-ui, sans-serif; white-space: nowrap; }
+.glyphs:is([data-kind=xbox], [data-kind=playstation]):is([data-hint=a], [data-hint=b], [data-hint=x], [data-hint=y]) kbd { padding: 0; border-radius: 50%; }
+[data-kind=xbox][data-hint=a] kbd { color: #7bdc6b; }
+[data-kind=xbox][data-hint=b] kbd { color: #ff8078; }
+[data-kind=xbox][data-hint=x] kbd { color: #74b5ff; }
+[data-kind=xbox][data-hint=y] kbd { color: #ffd45c; }
+[data-kind=playstation][data-hint=a] kbd { color: #9dbcff; }
+[data-kind=playstation][data-hint=b] kbd { color: #ff9c9c; }
+[data-kind=playstation][data-hint=x] kbd { color: #f5a3dc; }
+[data-kind=playstation][data-hint=y] kbd { color: #7fe3c4; }
+.btn .glyphs { margin-right: -.3rem; }
+/* The hint only appears when it applies: with a game or the featured area focused. Between the featured buttons, it vanishes without changing the width. */
+.home:not(:has(.card:focus, .featured :focus)) .btn .glyphs { display: none; }
+.featured:has(:focus) .btn:not(:focus) .glyphs[data-hint=a] { visibility: hidden; }
+.tv .actions { gap: .75rem; }
