@@ -1,4 +1,4 @@
-//! Opens games, shortcuts and addresses through Windows, as a double click would.
+//! Opens games, shortcuts and addresses through the system, as a double click would.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use clauncher_core::Launch;
@@ -59,8 +59,50 @@ pub fn open(launch: &Launch) -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
-pub fn open(_: &Launch) -> Result<(), String> {
-    Err("Opening items only works on Windows".into())
+pub fn open(launch: &Launch) -> Result<(), String> {
+    use clauncher_core::program;
+    use std::path::Path;
+
+    if practice() {
+        return Ok(());
+    }
+    let mac = cfg!(target_os = "macos");
+    let path = Path::new(&launch.target);
+    if path.is_absolute() && !path.exists() {
+        return Err(format!("File not found: {}", launch.target));
+    }
+    let args = program::split_args(&launch.args);
+    let runs = program::is_runnable(path);
+    let mut command = if runs {
+        let mut command = crate::extras::command(path);
+        command.args(args);
+        command
+    } else {
+        let mut command = crate::extras::command(Path::new(if mac { "/usr/bin/open" } else { "xdg-open" }));
+        if program::is_app_bundle(path) {
+            command.arg("-a").arg(path).arg("--args").args(args);
+        } else {
+            command.arg(&launch.target);
+        }
+        command
+    };
+    if let Some(cwd) = launch.cwd.as_deref().filter(|c| Path::new(c).is_dir()) {
+        command.current_dir(cwd);
+    }
+    let mut child = command.spawn().map_err(|e| format!("Could not run {}: {e}", launch.target))?;
+    if !runs {
+        // The system's opener answers soon when nothing can open the item.
+        for _ in 0..15 {
+            match child.try_wait() {
+                Ok(Some(status)) if status.success() => return Ok(()),
+                Ok(Some(_)) => return Err("No installed program can open this item".into()),
+                _ => std::thread::sleep(std::time::Duration::from_millis(100)),
+            }
+        }
+    }
+    // Waiting releases the process entry when the program closes.
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }
 
 /// File picker. Uses the classic API because it returns the .lnk itself,
@@ -157,18 +199,39 @@ pub fn pick_folder(window: &tauri::WebviewWindow) -> Result<Option<String>, Stri
 }
 
 #[cfg(not(windows))]
-pub fn pick_folder(_: &tauri::WebviewWindow) -> Result<Option<String>, String> {
-    Err("The folder picker only works on Windows".into())
+fn dialog(window: &tauri::WebviewWindow) -> tauri_plugin_dialog::FileDialogBuilder<tauri::Wry> {
+    use tauri_plugin_dialog::DialogExt;
+    window.dialog().file().set_parent(window)
 }
 
 #[cfg(not(windows))]
-pub fn save_file(_: &tauri::WebviewWindow, _: &str) -> Result<Option<String>, String> {
-    Err("The file picker only works on Windows".into())
+fn picked(path: Option<tauri_plugin_dialog::FilePath>) -> Result<Option<String>, String> {
+    let path = path.map(|p| p.into_path()).transpose().map_err(|e| e.to_string())?;
+    Ok(path.map(|p| p.to_string_lossy().into_owned()))
 }
 
 #[cfg(not(windows))]
-pub fn pick_file(_: &tauri::WebviewWindow, _: &str) -> Result<Option<String>, String> {
-    Err("The file picker only works on Windows".into())
+pub fn pick_folder(window: &tauri::WebviewWindow) -> Result<Option<String>, String> {
+    picked(dialog(window).blocking_pick_folder())
+}
+
+#[cfg(not(windows))]
+pub fn save_file(window: &tauri::WebviewWindow, name: &str) -> Result<Option<String>, String> {
+    picked(dialog(window).set_file_name(name).blocking_save_file())
+}
+
+#[cfg(not(windows))]
+pub fn pick_file(window: &tauri::WebviewWindow, what: &str) -> Result<Option<String>, String> {
+    let dialog = dialog(window);
+    let dialog = match what {
+        "image" => dialog.add_filter("Images", &["jpg", "jpeg", "png", "webp"]),
+        "manual" => dialog.add_filter("PDF manual", &["pdf"]),
+        "theme" => dialog.add_filter("Launcher theme", &["zip"]),
+        "backup" => dialog.add_filter("The Best Game Launcher backup", &["clbackup"]),
+        // Programs have no extension of their own outside Windows.
+        _ => dialog,
+    };
+    picked(dialog.blocking_pick_file())
 }
 
 #[cfg(all(test, windows))]

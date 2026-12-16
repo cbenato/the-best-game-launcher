@@ -2,10 +2,16 @@
 
 use crate::connector::{Item, ItemKind, Launch, Source};
 use serde::{Deserialize, Serialize};
+use crate::program;
 use std::path::Path;
 
 const PREFIX: &str = "manual:";
-const FILE_TYPES: &[&str] = &["exe", "lnk", "bat", "cmd", "url"];
+
+/// Can the file become a shortcut? Windows also opens links.
+fn opens(path: &Path) -> bool {
+    let link = path.extension().is_some_and(|e| ["lnk", "url"].iter().any(|l| e.eq_ignore_ascii_case(l)));
+    program::is_runnable(path) || (cfg!(windows) && link)
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Shortcut {
@@ -53,12 +59,12 @@ impl Shortcut {
         }
         if !is_uri(&self.target) {
             let path = Path::new(&self.target);
-            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-            if !path.is_absolute() || !path.is_file() {
+            let bundle = program::is_app_bundle(path);
+            if !path.is_absolute() || !(path.is_file() || bundle) {
                 return Err("The file does not exist. Use the full path or an address like https://…".into());
             }
-            if !FILE_TYPES.contains(&ext.as_str()) {
-                return Err("Use an .exe, .lnk, .bat, .cmd or .url file".into());
+            if !bundle && !opens(path) {
+                return Err(if cfg!(windows) { "Use an .exe, .lnk, .bat, .cmd or .url file" } else { "Use a program with permission to run" }.into());
             }
         }
         if !self.cwd.is_empty() && !Path::new(&self.cwd).is_dir() {
@@ -127,6 +133,11 @@ pub(crate) mod tests {
         let txt = dir.join("note.txt");
         fs::write(&exe, b"").unwrap();
         fs::write(&txt, b"").unwrap();
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+        }
         let with = |target: String| Shortcut { target, ..site() }.validated();
 
         let ok = with(format!("\"{}\"", exe.display())).unwrap();

@@ -30,7 +30,7 @@ export default function ExtensionSettings({ onChange }: { onChange: () => void }
   }
   return (
     <>
-      <p>{t('An extension is a folder with an extension.json file and an .exe, .bat or .cmd program, which runs with the same permissions as you. Only turn on what you know. If the program changes, it turns itself off.')}</p>
+      <p>{t('An extension is a folder with an extension.json file and a program, which runs with the same permissions as you. Only turn on what you know. If the program changes, it turns itself off.')}</p>
       <ul className="rows">
         {list?.map((e) => (
           <li key={e.id}>

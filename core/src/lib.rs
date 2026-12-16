@@ -15,6 +15,7 @@ pub mod pack;
 pub mod wish;
 pub mod info;
 pub mod playtime;
+pub mod program;
 mod pt;
 pub mod riot;
 pub mod sgdb;

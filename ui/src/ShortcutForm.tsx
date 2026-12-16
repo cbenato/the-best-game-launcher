@@ -69,7 +69,7 @@ export default function ShortcutForm({ itemId, file, onClose, onChange }: Props)
         <div className="field">
           <input
             id="s-target"
-            placeholder={t('C:\\Games\\game.exe or https://…')}
+            placeholder={t('Path of the program or https://…')}
             value={data.target}
             onChange={(e) => set({ target: e.target.value })}
           />

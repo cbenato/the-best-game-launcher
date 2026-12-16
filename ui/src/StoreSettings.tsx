@@ -51,7 +51,7 @@ export default function StoreSettings({ onChange }: { onChange: () => void }) {
       <KeyForm
         id="steam-key"
         label={t('Steam Web API key')}
-        help={t('Optional, for the full list. Create yours for free at steamcommunity.com/dev/apikey. It is kept in the Windows vault.')}
+        help={t('Optional, for the full list. Create yours for free at steamcommunity.com/dev/apikey. It is kept in the key vault of your system.')}
         has={hasSteamKey}
         save={setSteamKey}
         onChange={onChange}

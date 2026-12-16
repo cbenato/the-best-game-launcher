@@ -122,4 +122,6 @@ export function related(item: Item, items: Item[]): Item[] {
 }
 
 const LAUNCHABLE = /\.(exe|lnk|bat|cmd|url)$/i
-export const droppedPrograms = (paths: string[]) => paths.filter((p) => LAUNCHABLE.test(p))
+// Elsewhere, what makes a program is the permission, which the core checks.
+const ANY_FILE = /Linux|Macintosh/.test(globalThis.navigator?.userAgent ?? '')
+export const droppedPrograms = (paths: string[]) => paths.filter((p) => ANY_FILE || LAUNCHABLE.test(p))

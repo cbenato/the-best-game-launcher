@@ -1,6 +1,6 @@
 [package]
 name = "clauncher"
-version = "0.3.2"
+version = "0.3.3"
 edition = "2021"
 license = "MIT"
 
@@ -16,6 +16,9 @@ keyring = "4.2.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-global-shortcut = "2.4.1"
+
+[target."cfg(not(windows))".dependencies]
+tauri-plugin-dialog = "2"
 
 [target."cfg(windows)".dependencies]
 png = "0.18"

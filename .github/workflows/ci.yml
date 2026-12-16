@@ -13,8 +13,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # macOS is only built in releases: its minutes cost much more in private repositories.
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -23,6 +28,11 @@ jobs:
           node-version: lts/*
           cache: npm
           cache-dependency-path: ui/package-lock.json
+      - name: Install system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev
       - name: Update Rust
         run: rustup update stable && rustup default stable
       - uses: Swatinem/rust-cache@v2
@@ -33,5 +43,9 @@ jobs:
       - name: Build the interface
         run: npm --prefix ui run build
       - name: Test the app and build the installer and the portable version
+        if: runner.os == 'Windows'
         shell: pwsh
         run: ./release.ps1 -Test
+      - name: Test the app
+        if: runner.os == 'Linux'
+        run: cargo test --workspace --locked

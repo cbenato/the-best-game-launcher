@@ -1,4 +1,4 @@
-//! The app on Windows: tray, global shortcut and start with the system,
+//! The app on the system: tray, global shortcut and start with the system,
 //! what to do when a game opens, backup, power and disks.
 
 use crate::{open, user_cover_dir, UserData};
@@ -19,7 +19,7 @@ const MONITOR: &str = "monitor";
 /// If the screen does not report it is ready, the window appears anyway.
 const READY_LIMIT: Duration = Duration::from_secs(6);
 const TRAY: &str = "main";
-/// Argument when opened along with Windows: starts in the tray.
+/// Argument when opened along with the system: starts in the tray.
 pub const HIDDEN_ARG: &str = "--tray";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -72,7 +72,11 @@ fn place(app: &AppHandle, s: &System) {
         let (at, room) = (m.position(), m.size());
         // The first position changes the window's scale to the monitor's; only then is the size right.
         window.set_position(*at).ok();
-        let size = window.outer_size().unwrap_or_default();
+        let mut size = window.outer_size().unwrap_or_default();
+        // On Linux, a window not shown yet has no size: uses the one it will open with.
+        if let Some(c) = app.config().app.windows.first().filter(|_| size.width < 100) {
+            size = tauri::LogicalSize::new(c.width, c.height).to_physical(m.scale_factor());
+        }
         let middle = |start: i32, room: u32, size: u32| start + (room.saturating_sub(size) / 2) as i32;
         window.set_position(PhysicalPosition::new(middle(at.x, room.width, size.width), middle(at.y, room.height, size.height))).ok();
     }
@@ -216,7 +220,9 @@ pub fn after_launch(app: &AppHandle) {
     }
 }
 
+#[cfg(windows)]
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+#[cfg(windows)]
 const RUN_NAME: &str = "The Best Game Launcher";
 
 #[cfg(windows)]
@@ -230,9 +236,9 @@ fn autostart() -> bool {
 #[cfg(windows)]
 fn set_autostart(on: bool) -> Result<(), String> {
     if on && cfg!(debug_assertions) {
-        return Err("Starting with Windows only works in the installed app".into());
+        return Err("Starting with the system only works in the installed app".into());
     }
-    let err = |e: std::io::Error| format!("Could not change starting with Windows: {e}");
+    let err = |e: std::io::Error| format!("Could not change starting with the system: {e}");
     let (run, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(RUN).map_err(err)?;
     if on {
         let exe = std::env::current_exe().map_err(err)?;
@@ -242,14 +248,45 @@ fn set_autostart(on: bool) -> Result<(), String> {
     }
 }
 
+/// File that starts the app with the session, and its text.
 #[cfg(not(windows))]
-fn autostart() -> bool {
-    false
+fn autostart_file() -> Option<(PathBuf, String)> {
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    // An AppImage runs from a temporary folder: what opens it again is the file itself.
+    let exe = std::env::var_os("APPIMAGE").map(PathBuf::from).or_else(|| std::env::current_exe().ok())?;
+    let exe = exe.to_str()?;
+    if cfg!(target_os = "macos") {
+        let exe = exe.replace('&', "&amp;").replace('<', "&lt;");
+        let text = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict><key>Label</key><string>dev.clauncher.app</string>\
+             <key>ProgramArguments</key><array><string>{exe}</string><string>{HIDDEN_ARG}</string></array>\
+             <key>RunAtLoad</key><true/></dict></plist>\n"
+        );
+        return Some((home.join("Library/LaunchAgents/dev.clauncher.app.plist"), text));
+    }
+    let exe = exe.replace('\\', r"\\\\").replace('"', r#"\\""#).replace('$', r"\\$").replace('`', r"\\`").replace('%', "%%");
+    let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home.join(".config"));
+    let text = format!("[Desktop Entry]\nType=Application\nName=The Best Game Launcher\nExec=\"{exe}\" {HIDDEN_ARG}\n");
+    Some((config.join("autostart/dev.clauncher.app.desktop"), text))
 }
 
 #[cfg(not(windows))]
-fn set_autostart(_: bool) -> Result<(), String> {
-    Err("Only works on Windows".into())
+fn autostart() -> bool {
+    autostart_file().is_some_and(|(path, _)| path.is_file())
+}
+
+#[cfg(not(windows))]
+fn set_autostart(on: bool) -> Result<(), String> {
+    if on && cfg!(debug_assertions) {
+        return Err("Starting with the system only works in the installed app".into());
+    }
+    let err = |e: std::io::Error| format!("Could not change starting with the system: {e}");
+    let (path, text) = autostart_file().ok_or("The data folder is not available")?;
+    if !on {
+        return std::fs::remove_file(path).map_err(err);
+    }
+    std::fs::create_dir_all(path.parent().unwrap_or(Path::new("/"))).map_err(err)?;
+    std::fs::write(path, text).map_err(err)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -371,7 +408,30 @@ pub fn get_drives() -> Vec<Drive> {
 #[cfg(not(windows))]
 #[tauri::command(async)]
 pub fn get_drives() -> Vec<Drive> {
-    Vec::new()
+    let out = std::process::Command::new("df").arg("-Pk").env("LC_ALL", "C").output();
+    parse_df(&out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default())
+}
+
+/// `df -Pk` lines: device, total, used, free, percentage and where it is mounted.
+#[cfg(not(windows))]
+fn parse_df(text: &str) -> Vec<Drive> {
+    let internal = ["/System/", "/boot", "/snap/", "/private/", "/Library/"];
+    text.lines()
+        .filter(|l| l.starts_with("/dev/") && !l.starts_with("/dev/loop"))
+        .filter_map(|l| {
+            let parts: Vec<&str> = l.split_whitespace().collect();
+            let name = parts.get(5..)?.join(" ");
+            Some(Drive { total: parts[1].parse::<u64>().ok()? * 1024, free: parts[3].parse::<u64>().ok()? * 1024, name })
+        })
+        .filter(|d| d.name.starts_with('/') && !internal.iter().any(|i| d.name.starts_with(i)))
+        .collect()
+}
+
+/// The disk a file is on: the deepest mount point above it.
+#[cfg(not(windows))]
+pub fn drive_of(drives: &[Drive], path: &Path) -> String {
+    let above = drives.iter().filter(|d| path.starts_with(&d.name));
+    above.max_by_key(|d| d.name.len()).map(|d| d.name.clone()).unwrap_or_default()
 }
 
 /// Power menu of full-screen mode. The interface always asks for confirmation first.
@@ -380,36 +440,74 @@ pub fn power(action: String) -> Result<(), String> {
     if open::practice() {
         return Ok(());
     }
-    let args: &[&str] = match action.as_str() {
+    if !["sleep", "shutdown", "restart"].contains(&action.as_str()) {
+        return Err("Unknown action".into());
+    }
+    power_off(&action)
+}
+
+#[cfg(windows)]
+fn power_off(action: &str) -> Result<(), String> {
+    // Without `/f`: a program with unsaved work can still hold the shutdown.
+    let args = match action {
         "sleep" => return sleep(),
-        // Without `/f`: a program with unsaved work can still hold the shutdown.
-        "shutdown" => &["/s", "/t", "0"],
-        "restart" => &["/r", "/t", "0"],
-        _ => return Err("Unknown action".into()),
+        "shutdown" => ["/s", "/t", "0"],
+        _ => ["/r", "/t", "0"],
     };
     let system = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
     std::process::Command::new(Path::new(&system).join(r"System32\shutdown.exe"))
         .args(args)
         .spawn()
         .map(|_| ())
-        .map_err(|e| format!("Windows refused: {e}"))
+        .map_err(|e| format!("The system refused: {e}"))
+}
+
+#[cfg(not(windows))]
+fn power_off(action: &str) -> Result<(), String> {
+    let mut command = if cfg!(target_os = "macos") {
+        let verb = match action {
+            "sleep" => "sleep",
+            "shutdown" => "shut down",
+            _ => "restart",
+        };
+        let mut command = std::process::Command::new("/usr/bin/osascript");
+        command.arg("-e").arg(format!("tell application \"System Events\" to {verb}"));
+        command
+    } else {
+        let mut command = std::process::Command::new("systemctl");
+        command.arg(match action {
+            "sleep" => "suspend",
+            "shutdown" => "poweroff",
+            _ => "reboot",
+        });
+        command
+    };
+    let out = command.output().map_err(|e| format!("The system refused: {e}"))?;
+    if out.status.success() { Ok(()) } else { Err(format!("The system refused: {}", String::from_utf8_lossy(&out.stderr).trim())) }
 }
 
 #[cfg(windows)]
 fn sleep() -> Result<(), String> {
     // SAFETY: the function only takes three options and stores nothing.
     let ok = unsafe { windows_sys::Win32::System::Power::SetSuspendState(false, false, false) };
-    if ok { Ok(()) } else { Err("Windows refused to sleep".into()) }
-}
-
-#[cfg(not(windows))]
-fn sleep() -> Result<(), String> {
-    Err("Only works on Windows".into())
+    if ok { Ok(()) } else { Err("The system refused to sleep".into()) }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(windows))]
+    #[test]
+    fn finds_the_disk_of_a_file() {
+        let disks = parse_df(
+            "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 100 40 60 40% /\ntmpfs 9 0 9 0% /run\n\
+             /dev/loop1 5 5 0 100% /snap/x\n/dev/sdb1 200 50 150 25% /mnt/My Games\n",
+        );
+        assert_eq!(disks.iter().map(|d| (d.name.as_str(), d.free)).collect::<Vec<_>>(), [("/", 60 * 1024), ("/mnt/My Games", 150 * 1024)]);
+        assert_eq!(drive_of(&disks, Path::new("/mnt/My Games/a.iso")), "/mnt/My Games");
+        assert_eq!(drive_of(&disks, Path::new("/mnt/Other/a.iso")), "/");
+    }
 
     #[test]
     fn restore_keeps_the_old_library() {

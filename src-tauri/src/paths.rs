@@ -1,5 +1,5 @@
 //! Where the launcher keeps its data. With a `portable.txt` beside the program, everything lives
-//! in the `data` folder, next to it; without the file, in the Windows user folders.
+//! in the `data` folder, next to it; without the file, in the system's user folders.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;

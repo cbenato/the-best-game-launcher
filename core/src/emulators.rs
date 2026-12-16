@@ -3,6 +3,7 @@
 //! Read only: never moves, changes or deletes files in these folders.
 
 use crate::connector::{Item, ItemKind, Launch, Source};
+use crate::program;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -106,19 +107,19 @@ const EMULATORS: &[EmulatorKind] = &[
     EmulatorKind { files: &["cemu"], consoles: &["wiiu"], args: r#"-f -g "{rom}""# },
     EmulatorKind { files: &["eden", "citron", "sudachi", "suyu", "torzu", "yuzu"], consoles: &["switch"], args: r#"-f -g "{rom}""# },
     EmulatorKind { files: &["ryujinx"], consoles: &["switch"], args: r#"--fullscreen "{rom}""# },
-    EmulatorKind { files: &["dolphin"], consoles: &["gc", "wii"], args: r#"-b -C Dolphin.Display.Fullscreen=True -e "{rom}""# },
-    EmulatorKind { files: &["pcsx2-qt", "pcsx2-qtx64", "pcsx2-qtx64-avx2"], consoles: &["ps2"], args: r#"-batch -fullscreen -- "{rom}""# },
+    EmulatorKind { files: &["dolphin", "dolphin-emu"], consoles: &["gc", "wii"], args: r#"-b -C Dolphin.Display.Fullscreen=True -e "{rom}""# },
+    EmulatorKind { files: &["pcsx2-qt", "pcsx2-qtx64", "pcsx2-qtx64-avx2", "pcsx2-v2"], consoles: &["ps2"], args: r#"-batch -fullscreen -- "{rom}""# },
     EmulatorKind { files: &["pcsx2", "pcsx2x64", "pcsx2x64-avx2"], consoles: &["ps2"], args: r#"--fullscreen --nogui "{rom}""# },
-    EmulatorKind { files: &["duckstation-qt-x64-releaseltcg", "duckstation-qt"], consoles: &["ps1"], args: r#"-batch -fullscreen -- "{rom}""# },
-    EmulatorKind { files: &["ppssppwindows64", "ppssppwindows"], consoles: &["psp"], args: r#"--fullscreen "{rom}""# },
+    EmulatorKind { files: &["duckstation-qt-x64-releaseltcg", "duckstation-qt", "duckstation"], consoles: &["ps1"], args: r#"-batch -fullscreen -- "{rom}""# },
+    EmulatorKind { files: &["ppssppwindows64", "ppssppwindows", "ppssppsdl", "ppssppqt", "ppsspp"], consoles: &["psp"], args: r#"--fullscreen "{rom}""# },
     EmulatorKind { files: &["melonds"], consoles: &["nds"], args: r#"-f "{rom}""# },
     EmulatorKind { files: &["azahar", "lime3ds", "citra-qt"], consoles: &["3ds"], args: r#"-f "{rom}""# },
-    EmulatorKind { files: &["mgba"], consoles: &["gba", "gbc", "gb"], args: r#"-f "{rom}""# },
+    EmulatorKind { files: &["mgba", "mgba-qt"], consoles: &["gba", "gbc", "gb"], args: r#"-f "{rom}""# },
     EmulatorKind { files: &["rpcs3"], consoles: &["ps3"], args: r#"--no-gui --fullscreen "{rom}""# },
     EmulatorKind { files: &["stella"], consoles: &["atari2600"], args: r#"-fullscreen 1 "{rom}""# },
     EmulatorKind { files: &["xemu"], consoles: &["xbox"], args: r#"-full-screen -dvd_path "{rom}""# },
     EmulatorKind { files: &["xenia_canary", "xenia", "xenia_edge"], consoles: &["xbox360"], args: r#"--fullscreen=true "{rom}""# },
-    EmulatorKind { files: &["snes9x-x64", "snes9x"], consoles: &["snes"], args: r#"-fullscreen "{rom}""# },
+    EmulatorKind { files: &["snes9x-x64", "snes9x", "snes9x-gtk"], consoles: &["snes"], args: r#"-fullscreen "{rom}""# },
     EmulatorKind { files: &["mesen"], consoles: &["nes", "snes", "gb", "gbc", "gba", "ms", "gg", "pce", "ws"], args: r#"--fullscreen "{rom}""# },
     EmulatorKind { files: &["ares"], consoles: &["n64", "nes", "snes", "md", "ms", "gg", "segacd", "32x", "gb", "gbc", "gba", "pce", "ngp", "ws"], args: r#"--fullscreen "{rom}""# },
     EmulatorKind { files: &["rmg"], consoles: &["n64"], args: r#"--fullscreen "{rom}""# },
@@ -139,11 +140,45 @@ const EMULATORS: &[EmulatorKind] = &[
 ];
 
 fn emulator_kind(exe: &Path) -> Option<(usize, &'static EmulatorKind)> {
-    let stem = exe.file_stem()?.to_str()?.to_lowercase();
-    if !exe.extension()?.eq_ignore_ascii_case("exe") {
+    let name = exe.file_name()?.to_str()?.to_lowercase();
+    let known = |matches: &dyn Fn(&str) -> bool| EMULATORS.iter().enumerate().find(|(_, k)| k.files.iter().any(|f| matches(f)));
+    if cfg!(windows) {
+        let stem = name.strip_suffix(".exe")?;
+        return known(&|f| f == stem);
+    }
+    // AppImage names carry the version and the system: `pcsx2-v2.0.2-linux-x64.AppImage`.
+    if let Some(stem) = name.strip_suffix(".appimage") {
+        return known(&|f| stem.strip_prefix(f).is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric())));
+    }
+    // On Linux, `dolphin` is the KDE file manager.
+    if cfg!(target_os = "linux") && name == "dolphin" {
         return None;
     }
-    EMULATORS.iter().enumerate().find(|(_, k)| k.files.contains(&stem.as_str()))
+    known(&|f| f == name)
+}
+
+/// Emulators installed on the system, outside the folders the user chose.
+#[cfg(windows)]
+pub fn installed() -> Vec<PathBuf> {
+    Vec::new()
+}
+
+#[cfg(not(windows))]
+pub fn installed() -> Vec<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+    for apps in [PathBuf::from("/Applications"), home.join("Applications")] {
+        dirs.extend(fs::read_dir(&apps).into_iter().flatten().flatten().map(|e| e.path().join("Contents/MacOS")));
+        dirs.push(apps);
+    }
+    let mut seen = HashSet::new();
+    dirs.iter()
+        .filter(|d| d.is_absolute())
+        .flat_map(|d| files(d))
+        .filter(|f| emulator_kind(f).is_some() && program::is_runnable(f))
+        // `/bin` is often a link to `/usr/bin`.
+        .filter(|f| seen.insert(f.canonicalize().unwrap_or_else(|_| f.clone())))
+        .collect()
 }
 
 /// Is the file a known emulator?
@@ -201,7 +236,7 @@ impl Runner {
             .or_else(|| emulator_kind(&exe).map(|(_, k)| k.args.to_string()))
             .unwrap_or_else(|| r#""{rom}""#.into());
         let args = if args.contains("{core}") {
-            args.replace("{core}", &core_for(&exe, cores)?.to_string_lossy())
+            args.replace("{core}", &program::quotable(&core_for(&exe, cores)?.to_string_lossy()))
         } else {
             args
         };
@@ -211,8 +246,8 @@ impl Runner {
     pub fn launch(&self, rom: &str) -> Launch {
         Launch {
             target: self.exe.to_string_lossy().into_owned(),
-            // Windows file names cannot contain quotes, so they cannot break out of the template's.
-            args: self.args.replace("{rom}", rom),
+            // The name cannot break out of the template's quotes.
+            args: self.args.replace("{rom}", &program::quotable(rom)),
             cwd: self.exe.parent().map(|p| p.to_string_lossy().into_owned()),
             admin: false,
         }
@@ -220,8 +255,13 @@ impl Runner {
 }
 
 fn core_for(retroarch: &Path, names: &[&str]) -> Option<PathBuf> {
-    let cores = retroarch.parent()?.join("cores");
-    names.iter().map(|c| cores.join(format!("{c}_libretro.dll"))).find(|p| p.is_file())
+    let mut dirs = vec![retroarch.parent()?.join("cores")];
+    if !cfg!(windows) {
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        dirs.extend([home.join(".config/retroarch/cores"), home.join("Library/Application Support/RetroArch/cores")]);
+        dirs.extend(["/usr/lib/libretro", "/usr/lib/x86_64-linux-gnu/libretro", "/usr/lib64/libretro"].map(PathBuf::from));
+    }
+    names.iter().flat_map(|c| dirs.iter().map(move |d| d.join(format!("{c}_libretro{}", std::env::consts::DLL_SUFFIX)))).find(|p| p.is_file())
 }
 
 impl Rom {
@@ -614,6 +654,17 @@ mod tests {
         fs::remove_dir_all(root.parent().unwrap()).ok();
     }
 
+    #[cfg(not(windows))]
+    #[test]
+    fn recognizes_emulators_outside_windows() {
+        let args = |name: &str| emulator_kind(Path::new(name)).map(|(_, k)| k.args);
+        assert!(args("/a/pcsx2-v2.0.2-linux-appimage-x64-Qt.AppImage").unwrap().starts_with("-batch"));
+        assert!(args("/usr/bin/dolphin-emu").is_some() && args("/a/RetroArch").is_some());
+        assert!(args("/a/aresta.AppImage").is_none() && args("/a/cemu.exe").is_none());
+        assert_eq!(args("/usr/bin/dolphin").is_some(), cfg!(target_os = "macos"));
+    }
+
+    #[cfg(windows)]
     #[test]
     fn finds_emulators_and_builds_command() {
         let root = temp("emu");
@@ -659,7 +710,7 @@ mod tests {
         put(&root, "Xbox 360/Game Z/default.xex", 1);
         put(&root, "Xbox 360/Game Z/extra.xex", 1);
         put(&root, "Xbox 360/Game W.iso", 1);
-        put(&root, "xemu/xemu.exe", 1);
+        put(&root, if cfg!(windows) { "xemu/xemu.exe" } else { "xemu/xemu" }, 1);
         let found = scan(&[root.clone()], &[], &[]).unwrap();
         assert_eq!(names(&found, "ps1"), ["Final Fantasy VII", "Other"]);
         assert_eq!(names(&found, "psp"), ["Game X"]);

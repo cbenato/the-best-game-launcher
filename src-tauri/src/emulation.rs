@@ -2,6 +2,7 @@
 
 use crate::{open, UserData};
 use clauncher_core::emulators::{self, CustomConsole, Profile, Rom, Runner, CONSOLES};
+use clauncher_core::program::is_runnable;
 use clauncher_core::Item;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -85,7 +86,7 @@ fn dir_size(dir: &Path) -> u64 {
 pub struct Space {
     id: String,
     bytes: u64,
-    /// Disk, like `C:`.
+    /// Disk, like `C:`, or where it is mounted.
     drive: String,
 }
 
@@ -106,7 +107,12 @@ pub fn get_storage(data: State<UserData>) -> Result<Vec<Space>, String> {
         };
         (r.id, bytes, path)
     });
+    #[cfg(windows)]
     let drive = |p: &Path| p.components().next().map(|c| c.as_os_str().to_string_lossy().to_uppercase()).unwrap_or_default();
+    #[cfg(not(windows))]
+    let disks = crate::system::get_drives();
+    #[cfg(not(windows))]
+    let drive = |p: &Path| crate::system::drive_of(&disks, p);
     Ok(games.chain(roms).map(|(id, bytes, path)| Space { id, bytes, drive: drive(&path) }).collect())
 }
 
@@ -174,8 +180,9 @@ pub fn get_emulation(data: State<UserData>) -> Result<Emulation, String> {
         })
         .collect();
     let suggestions = if folders.is_empty() {
-        ('C'..='Z')
-            .flat_map(|d| USUAL_FOLDERS.iter().map(move |f| PathBuf::from(format!("{d}:\\{f}"))))
+        crate::found::drives()
+            .iter()
+            .flat_map(|d| USUAL_FOLDERS.iter().map(move |f| d.join(f)))
             .filter(|p| p.is_dir())
             .collect()
     } else {
@@ -190,7 +197,9 @@ pub fn scan_emulators(data: State<UserData>) -> Result<bool, String> {
     let (folders, assigned, custom) =
         data.with(|db| Ok((db.emulator_folders()?, db.console_folders()?, db.custom_consoles()?)))?;
     // The scan takes a while: the database is only locked when writing.
-    let scan = emulators::scan(&folders, &assigned, &custom)?;
+    let mut scan = emulators::scan(&folders, &assigned, &custom)?;
+    let known = std::mem::take(&mut scan.emulators);
+    scan.emulators = known.iter().cloned().chain(emulators::installed().into_iter().filter(|e| !known.contains(e))).collect();
     data.with(|db| db.replace_scan(&scan))?;
     Ok(!folders.is_empty() || !assigned.is_empty())
 }
@@ -220,8 +229,8 @@ pub fn set_console(
         return Err("Unknown console".into());
     }
     if let Some(exe) = emulator.as_deref().map(Path::new) {
-        if !exe.is_file() || !exe.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
-            return Err("The emulator must be an .exe file".into());
+        if cfg!(windows) && !exe.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) || !is_runnable(exe) {
+            return Err(if cfg!(windows) { "The emulator must be an .exe file" } else { "Use a program with permission to run" }.into());
         }
     }
     let args = args.map(|a| a.trim().to_string()).filter(|a| !a.is_empty());

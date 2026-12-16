@@ -10,7 +10,6 @@ const MAX_CSS: u64 = 1024 * 1024;
 const MAX_FILE: u64 = 30 * 1024 * 1024;
 const MAX_FILES: usize = 100;
 const THEME_FILES: &[&str] = &["json", "css", "png", "jpg", "jpeg", "webp", "woff2", "txt", "md"];
-const PROGRAMS: &[&str] = &["exe", "bat", "cmd"];
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Theme {
@@ -144,8 +143,7 @@ pub fn extensions(dir: &Path) -> Vec<Extension> {
         let v = manifest(&path.join("extension.json"))?;
         let run = v["run"].as_str().filter(|r| plain(r))?;
         let program = path.join(run);
-        let ext = program.extension()?.to_str()?.to_lowercase();
-        if !PROGRAMS.contains(&ext.as_str()) || !program.is_file() {
+        if !crate::program::is_runnable(&program) {
             return None;
         }
         let name = Some(text(&v, "name")).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
@@ -159,11 +157,22 @@ pub fn safe_value(value: &str) -> String {
     value.chars().filter(|c| !c.is_control() && !matches!(c, '&' | '|' | '<' | '>' | '^' | '%' | '!' | '"')).collect()
 }
 
+const INSTALLERS: &[&str] = if cfg!(windows) {
+    &["-setup.exe"]
+} else if cfg!(target_os = "macos") {
+    &[".dmg"]
+} else {
+    &[".AppImage", ".deb"]
+};
+
 /// Version in a launcher installer's name, like `The Best Game Launcher_0.3.0_x64-setup.exe`.
 /// GitHub downloads have dots in place of the spaces.
 pub fn installer_version(file: &str) -> Option<[u32; 3]> {
     let rest = file.replace("The.Best.Game.Launcher", "The Best Game Launcher");
-    let rest = rest.strip_prefix("The Best Game Launcher_")?.strip_suffix("-setup.exe")?;
+    let rest = rest.strip_prefix("The Best Game Launcher_")?;
+    if !INSTALLERS.iter().any(|end| rest.ends_with(end)) {
+        return None;
+    }
     version(rest.split('_').next()?)
 }
 
@@ -215,6 +224,11 @@ mod tests {
             fs::create_dir_all(dir.join(id)).unwrap();
             fs::write(dir.join(id).join("extension.json"), json).unwrap();
             fs::write(dir.join(id).join("a.bat"), "rem").unwrap();
+            #[cfg(not(windows))]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(dir.join(id).join("a.bat"), fs::Permissions::from_mode(0o755)).unwrap();
+            }
         };
         put("good", "\u{feff}{\"name\": \"Good\", \"event\": \"game-start\", \"run\": \"a.bat\"}");
         put("outside", r#"{"event": "game-start", "run": "..\\good\\a.bat"}"#);
@@ -231,8 +245,8 @@ mod tests {
 
     #[test]
     fn reads_installer_versions() {
-        assert_eq!(installer_version("The Best Game Launcher_0.10.2_x64-setup.exe"), Some([0, 10, 2]));
-        assert_eq!(installer_version("The.Best.Game.Launcher_0.10.2_x64-setup.exe"), Some([0, 10, 2]));
+        assert_eq!(installer_version(&format!("The Best Game Launcher_0.10.2_x64{}", INSTALLERS[0])), Some([0, 10, 2]));
+        assert_eq!(installer_version(&format!("The.Best.Game.Launcher_0.10.2_x64{}", INSTALLERS[0])), Some([0, 10, 2]));
         assert_eq!(installer_version("Other_0.10.2_x64-setup.exe"), None);
         assert!(version("0.10.0") > version("0.9.9"));
     }

@@ -272,6 +272,7 @@ mod tests {
         path
     }
 
+    #[cfg(windows)]
     #[test]
     fn finds_games_and_ignores_the_rest() {
         let root = std::env::temp_dir().join(format!("clauncher-search-{}", std::process::id()));

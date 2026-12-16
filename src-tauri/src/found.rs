@@ -2,23 +2,29 @@
 
 use crate::UserData;
 use clauncher_core::discover::{self, squash, Found, Places};
+use clauncher_core::program::is_runnable;
 use clauncher_core::shortcut::Shortcut;
 use clauncher_core::steam;
-use clauncher_core::xbox::{self, Package};
+use clauncher_core::xbox::Package;
 use clauncher_core::{ItemKind, Source};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager, State};
 
-fn drives() -> Vec<PathBuf> {
+/// Where to look for the usual folders: the drives or, outside Windows, the user's folder.
+pub fn drives() -> Vec<PathBuf> {
+    if !cfg!(windows) {
+        return std::env::var_os("HOME").map(PathBuf::from).into_iter().collect();
+    }
     ('C'..='Z').map(|d| PathBuf::from(format!("{d}:\\"))).filter(|p| p.is_dir()).collect()
 }
 
 /// Xbox game folders on every drive, including the default one.
+#[cfg(windows)]
 pub fn xbox_roots() -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = drives()
         .iter()
-        .flat_map(|d| xbox::gaming_roots(d).into_iter().chain([d.join("XboxGames")]))
+        .flat_map(|d| clauncher_core::xbox::gaming_roots(d).into_iter().chain([d.join("XboxGames")]))
         .filter(|p| p.is_dir())
         .collect();
     roots.sort();
@@ -79,6 +85,8 @@ fn key(target: &str, args: &str) -> String {
 fn foreign() -> Vec<Found> {
     steam::foreign_shortcuts(&crate::steam_root())
         .into_iter()
+        // Outside Windows, Steam may open a Windows program through Proton; the launcher cannot.
+        .filter(|s| cfg!(windows) || is_runnable(std::path::Path::new(&s.target)))
         .map(|s| {
             let installed = std::path::Path::new(&s.target).is_file();
             let detail = format!("Shortcut added to Steam: {}", s.target);
@@ -127,7 +135,8 @@ fn search(app: &AppHandle, data: &UserData) -> Result<Vec<Found>, String> {
     programs.extend(folders(data));
     // "C:\Program Files" is reached by two paths.
     let mut seen = HashSet::new();
-    programs.retain(|p| p.is_dir() && seen.insert(p.to_string_lossy().to_lowercase()));
+    // The search recognizes Windows programs.
+    programs.retain(|p| cfg!(windows) && p.is_dir() && seen.insert(p.to_string_lossy().to_lowercase()));
 
     let mut shortcuts: Vec<PathBuf> = [app.path().desktop_dir().ok(), env("PUBLIC").map(|p| p.join("Desktop"))].into_iter().flatten().collect();
     shortcuts.extend(

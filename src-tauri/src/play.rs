@@ -110,17 +110,70 @@ pub fn processes() -> Vec<Process> {
     all
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 pub fn processes() -> Vec<Process> {
-    Vec::new()
+    let dirs = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+    dirs.filter_map(|dir| {
+        let pid = dir.file_name().to_str()?.parse().ok()?;
+        let dir = dir.path();
+        // `pid (name) state parent …`, and the name may contain anything.
+        let stat = std::fs::read_to_string(dir.join("stat")).ok()?;
+        let (start, end) = stat.rsplit_once(')')?;
+        let parent = end.split_whitespace().nth(1)?.parse().ok()?;
+        let name = start.split_once('(')?.1;
+        let exe = std::fs::read_link(dir.join("exe")).unwrap_or_else(|_| name.into());
+        let line = std::fs::read(dir.join("cmdline")).unwrap_or_default();
+        let args: Vec<_> = line.split(|b| *b == 0).map(String::from_utf8_lossy).collect();
+        Some(Process { pid, parent, exe: script(&exe, &args).unwrap_or(exe) })
+    })
+    .collect()
+}
+
+/// What an interpreter is running. Steam opens Windows games with a Proton script that receives the game's path.
+#[cfg(target_os = "linux")]
+fn script(exe: &std::path::Path, args: &[std::borrow::Cow<str>]) -> Option<PathBuf> {
+    let name = exe.file_name()?.to_str()?;
+    if !["python", "sh", "bash", "dash", "perl"].iter().any(|i| name == *i || (*i == "python" && name.starts_with(i))) {
+        return None;
+    }
+    let proton = args.iter().position(|a| a == "waitforexitandrun").and_then(|n| args.get(n + 1));
+    let path = proton.or_else(|| args.iter().skip(1).find(|a| !a.starts_with('-')))?;
+    Some(PathBuf::from(path.as_ref())).filter(|p| p.is_absolute())
+}
+
+#[cfg(target_os = "macos")]
+pub fn processes() -> Vec<Process> {
+    let Ok(out) = std::process::Command::new("/bin/ps").args(["-axo", "pid=,ppid=,comm="]).output() else { return Vec::new() };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|line| {
+            let (pid, rest) = line.trim_start().split_once(' ')?;
+            let (parent, exe) = rest.trim_start().split_once(' ')?;
+            Some(Process { pid: pid.parse().ok()?, parent: parent.parse().ok()?, exe: exe.trim_start().into() })
+        })
+        .collect()
+}
+
+/// Program opened directly and, for a macOS application, its folder.
+#[cfg(windows)]
+fn program(target: &str) -> (Option<PathBuf>, Option<PathBuf>) {
+    (Some(PathBuf::from(target)).filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))), None)
+}
+
+#[cfg(not(windows))]
+fn program(target: &str) -> (Option<PathBuf>, Option<PathBuf>) {
+    use clauncher_core::program::{is_app_bundle, is_runnable};
+    // The system reports the real path, without links.
+    let path = std::fs::canonicalize(target).unwrap_or_else(|_| target.into());
+    if is_app_bundle(&path) { (None, Some(path)) } else { (Some(path).filter(|p| is_runnable(p)), None) }
 }
 
 /// What to follow in an item, before opening it.
 pub fn watch(item: &Item) -> Watch {
-    let exe = Some(PathBuf::from(&item.launch.target)).filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")));
+    let program = program(&item.launch.target);
     let (exe, dir) = match item.source {
-        Source::Emulator => (exe, None),
-        Source::Manual if item.kind == ItemKind::Game => (exe, None),
+        Source::Emulator => program,
+        Source::Manual if item.kind == ItemKind::Game => program,
         Source::Manual => (None, None),
         _ => (None, item.install_dir.as_ref().map(PathBuf::from)),
     };

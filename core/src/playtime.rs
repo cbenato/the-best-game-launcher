@@ -26,7 +26,7 @@ const NOT_GAME: &[&str] = &["crash", "report", "service", "anticheat", "easyanti
 
 /// Folders with programs of all kinds: being in them says nothing.
 const SHARED: &[&str] =
-    &["downloads", "desktop", "documents", "program files", "program files (x86)", "games", "jogos", "bin"];
+    &["downloads", "desktop", "documents", "program files", "program files (x86)", "games", "jogos", "bin", "applications"];
 
 fn lower(path: &Path) -> String {
     path.to_string_lossy().to_lowercase().replace('/', "\\").trim_end_matches('\\').into()
@@ -113,6 +113,7 @@ mod tests {
         assert_eq!(watch.running(&all[1..]), HashSet::new());
     }
 
+    #[cfg(windows)]
     #[test]
     fn launcher_that_closes_after_opening_the_game() {
         let watch = Watch { exe: Some(r"C:\Local\Tibia\Tibia.exe".into()), ..Watch::default() };

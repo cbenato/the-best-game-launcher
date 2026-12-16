@@ -90,8 +90,8 @@ export default function SystemSettings() {
         <input type="checkbox" checked={!system.windowed} onChange={(e) => save({ windowed: !e.target.checked })} />
         {t('Start in full screen')}
       </label>
-      {check('tray', t('When closed, stay in the Windows tray'))}
-      {check('autostart', t('Start with Windows, in the tray'))}
+      {check('tray', t('When closed, stay in the system tray'))}
+      {check('autostart', t('Start with the system, in the tray'))}
       <Choices label={t('When a game opens')} options={ON_LAUNCH} value={system.on_launch} onChoose={(on_launch) => save({ on_launch })} />
       <div className="option" role="group" aria-label={t('Shortcut to show the launcher')}>
         <span>{t('Shortcut to show the launcher from anywhere')}</span>

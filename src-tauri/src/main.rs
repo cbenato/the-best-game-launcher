@@ -15,11 +15,10 @@ mod play;
 mod system;
 mod wishes;
 
-use clauncher_core::epic::EpicConnector;
-use clauncher_core::riot::RiotConnector;
+#[cfg(windows)]
+use clauncher_core::{epic::EpicConnector, riot::RiotConnector, xbox::XboxConnector};
 use clauncher_core::shortcut::{shortcut_id, Shortcut};
 use clauncher_core::steam::{library_cache_dir, SteamConnector};
-use clauncher_core::xbox::XboxConnector;
 use clauncher_core::db::{Collection, Db, Facts, Mark, Status, Usage};
 use clauncher_core::pack::Event;
 use clauncher_core::{boxart, igdb, sgdb, Connector, Item, ItemKind, Source};
@@ -35,13 +34,27 @@ fn steam_root() -> PathBuf {
         return PathBuf::from(p);
     }
     if cfg!(windows) {
-        PathBuf::from(r"C:\Program Files (x86)\Steam")
-    } else {
-        let home = std::env::var("HOME").unwrap_or_default();
-        PathBuf::from(home).join(".steam/steam")
+        return PathBuf::from(r"C:\Program Files (x86)\Steam");
     }
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let usual: &[&str] = if cfg!(target_os = "macos") {
+        &["Library/Application Support/Steam"]
+    } else {
+        // The package, the user's own installation, Flatpak and Snap.
+        &[".steam/steam", ".local/share/Steam", ".var/app/com.valvesoftware.Steam/.local/share/Steam", "snap/steam/common/.local/share/Steam"]
+    };
+    let found = usual.iter().map(|p| home.join(p)).find(|p| p.join("steamapps").is_dir());
+    // `~/.steam/steam` is a link, and game processes report the real folder.
+    found.and_then(|p| p.canonicalize().ok()).unwrap_or_else(|| home.join(usual[0]))
 }
 
+/// The other stores have no version for the system, or keep their data in another way.
+#[cfg(not(windows))]
+fn connectors() -> Vec<Box<dyn Connector>> {
+    vec![Box::new(SteamConnector::new(steam_root()))]
+}
+
+#[cfg(windows)]
 fn connectors() -> Vec<Box<dyn Connector>> {
     let program_data = PathBuf::from(std::env::var("PROGRAMDATA").unwrap_or_else(|_| r"C:\ProgramData".into()));
     vec![
@@ -134,9 +147,9 @@ impl UserData {
     }
 }
 
-/// Service keys live in the Windows vault, never in a file.
+/// Service keys live in the system's vault, never in a file.
 fn vault(name: &str) -> Result<keyring::Entry, String> {
-    keyring::Entry::new("CLauncher", name).map_err(|e| format!("Windows Credential Manager is not available: {e}"))
+    keyring::Entry::new("CLauncher", name).map_err(|e| format!("The system's key vault is not available: {e}"))
 }
 
 fn secret(name: &str) -> Option<String> {
@@ -592,6 +605,7 @@ fn cancel_launch(running: State<play::Running>, id: String) {
 #[cfg(test)]
 mod tests {
     /// Writes, reads and deletes a test entry in the Windows vault.
+    #[cfg(windows)]
     #[test]
     fn vault_round_trip() {
         let entry = keyring::Entry::new("CLauncher-test", "test").unwrap();
@@ -603,7 +617,10 @@ mod tests {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(not(windows))]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
+    builder
         // Opening again brings up the existing window, even from the tray.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| system::show(app)))
         .plugin(

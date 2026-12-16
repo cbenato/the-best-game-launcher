@@ -55,7 +55,8 @@ pub fn install_theme(window: WebviewWindow, app: AppHandle) -> Result<Option<Str
 pub fn create_example(app: AppHandle, kind: String) -> Result<(), String> {
     let files: &[(&str, &str)] = match kind.as_str() {
         "themes" => &[("theme.json", include_str!("../examples/theme.json")), ("theme.css", include_str!("../examples/theme.css"))],
-        _ => &[("extension.json", include_str!("../examples/extension.json")), ("log-played.bat", include_str!("../examples/log-played.bat"))],
+        _ if cfg!(windows) => &[("extension.json", include_str!("../examples/extension.json")), ("log-played.bat", include_str!("../examples/log-played.bat"))],
+        _ => &[("extension.json", include_str!("../examples/extension.json")), ("log-played.sh", include_str!("../examples/log-played.sh"))],
     };
     let target = dir(&app, &kind)?.join("example");
     let err = |e: std::io::Error| format!("Could not create the example: {e}");
@@ -63,8 +64,18 @@ pub fn create_example(app: AppHandle, kind: String) -> Result<(), String> {
     for (name, text) in files {
         let path = target.join(name);
         if !path.exists() {
+            let text = text.replace("\r\n", "\n");
             // .bat files need Windows line breaks.
-            std::fs::write(path, text.replace("\r\n", "\n").replace('\n', "\r\n")).map_err(err)?;
+            #[cfg(windows)]
+            std::fs::write(path, text.replace('\n', "\r\n")).map_err(err)?;
+            #[cfg(not(windows))]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::write(&path, text.replace("log-played.bat", "log-played.sh")).map_err(err)?;
+                if name.ends_with(".sh") {
+                    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).map_err(err)?;
+                }
+            }
         }
     }
     Ok(())

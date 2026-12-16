@@ -4,13 +4,13 @@ use crate::{open, play, steam_root, system, UserData};
 use clauncher_core::achievements::{self, Achievements};
 use clauncher_core::db::{DiaryEntry, Extra};
 use clauncher_core::pack::Event;
+use clauncher_core::program::is_runnable;
 use clauncher_core::Launch;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, State};
 
-const SCRIPT_TYPES: &[&str] = &["exe", "bat", "cmd"];
 const SCRIPT_LIMIT: Duration = Duration::from_secs(10 * 60);
 
 #[derive(serde::Serialize)]
@@ -63,12 +63,11 @@ pub fn open_time_to_beat(data: State<UserData>, id: String) -> Result<(), String
 }
 
 fn check_script(path: &Path) -> Result<(), String> {
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
     if !path.is_absolute() || !path.is_file() {
         return Err(format!("The program no longer exists: {}", path.display()));
     }
-    if !SCRIPT_TYPES.contains(&ext.as_str()) {
-        return Err("Choose an .exe, .bat or .cmd file".into());
+    if !is_runnable(path) {
+        return Err(if cfg!(windows) { "Choose an .exe, .bat or .cmd file" } else { "Use a program with permission to run" }.into());
     }
     Ok(())
 }
@@ -81,7 +80,27 @@ pub fn command(program: &Path) -> Command {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
+    #[cfg(not(windows))]
+    outside_appimage(&mut command);
     command
+}
+
+/// The AppImage points the libraries at itself, which breaks the programs it opens: gives them the system's.
+#[cfg(not(windows))]
+fn outside_appimage(command: &mut Command) {
+    let Some(root) = std::env::var("APPDIR").ok().filter(|r| !r.is_empty()) else { return };
+    for (name, value) in std::env::vars_os() {
+        let Some(text) = value.to_str().filter(|v| v.contains(&root)) else { continue };
+        let rest: Vec<&str> = text.split(':').filter(|p| !p.is_empty() && !p.contains(&root)).collect();
+        if rest.is_empty() {
+            command.env_remove(name);
+        } else {
+            command.env(name, rest.join(":"));
+        }
+    }
+    for name in ["GDK_BACKEND", "GTK_THEME", "APPIMAGE", "ARGV0", "OWD"] {
+        command.env_remove(name);
+    }
 }
 
 /// Runs the chosen program and waits for it to finish, or until `cancelled` says yes.
@@ -126,13 +145,16 @@ pub fn after_game(app: &AppHandle, data: &UserData, id: &str) {
 
 /// Ludusavi, if already installed. The launcher installs nothing.
 fn ludusavi() -> Option<PathBuf> {
-    const EXE: &str = "ludusavi.exe";
+    const EXE: &str = if cfg!(windows) { "ludusavi.exe" } else { "ludusavi" };
     let env = |name: &str| std::env::var_os(name).map(PathBuf::from);
     let usual = [
         env("LOCALAPPDATA").map(|d| d.join(r"Microsoft\WinGet\Links")),
         env("USERPROFILE").map(|d| d.join(r"scoop\shims")),
         env("LOCALAPPDATA").map(|d| d.join(r"Programs\ludusavi")),
         env("ProgramFiles").map(|d| d.join("ludusavi")),
+        env("HOME").map(|d| d.join(".cargo/bin")),
+        env("HOME").map(|d| d.join(".local/bin")),
+        Some(PathBuf::from("/opt/homebrew/bin")),
     ];
     let path = env("PATH").map(|p| std::env::split_paths(&p).collect::<Vec<_>>()).unwrap_or_default();
     usual.into_iter().flatten().chain(path).map(|d| d.join(EXE)).find(|p| p.is_absolute() && p.is_file())
