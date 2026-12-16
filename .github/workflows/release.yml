@@ -37,16 +37,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install interface dependencies
         run: npm --prefix ui ci
-      - name: Test
-        run: |
-          npm --prefix ui test
-          if ($LASTEXITCODE) { exit 1 }
-          npm --prefix ui run build
-          if ($LASTEXITCODE) { exit 1 }
-          cargo test --workspace --locked
-      - name: Build the installer and the portable version
+      - name: Test the interface
+        run: npm --prefix ui test
+      - name: Build the interface
+        run: npm --prefix ui run build
+      - name: Test the app and build the installer and the portable version
         shell: pwsh
-        run: ./release.ps1
+        run: ./release.ps1 -Test
       - uses: actions/upload-artifact@v7
         with:
           name: installers

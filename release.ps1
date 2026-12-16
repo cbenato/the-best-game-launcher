@@ -1,4 +1,6 @@
 # Builds the installer and the portable .zip without recording this computer's paths in them.
+# With -Test, first runs the Rust tests with the same options, which reuses the compiled dependencies.
+param([switch]$Test)
 $ErrorActionPreference = 'Stop'
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 Set-Location $PSScriptRoot
@@ -13,6 +15,10 @@ $env:CARGO_ENCODED_RUSTFLAGS = @(
   "--remap-path-prefix=$cargo=/cargo"
   "--remap-path-prefix=$PSScriptRoot=/project"
 ) -join $sep
+if ($Test) {
+  cargo test --workspace --release --locked
+  if ($LASTEXITCODE) { throw 'The tests failed' }
+}
 node scripts\notices.mjs
 if ($LASTEXITCODE) { throw 'Could not generate the license notices' }
 & .\ui\node_modules\.bin\tauri.cmd build

@@ -32,8 +32,6 @@ jobs:
         run: npm --prefix ui test
       - name: Build the interface
         run: npm --prefix ui run build
-      - name: Test the core and the app
-        run: cargo test --workspace --locked
-      - name: Build the installer and the portable version
+      - name: Test the app and build the installer and the portable version
         shell: pwsh
-        run: ./release.ps1
+        run: ./release.ps1 -Test
