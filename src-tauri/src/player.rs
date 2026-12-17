@@ -73,6 +73,8 @@ impl Lib {
             dirs.push(dir.join("lib"));
             dirs.push(dir);
         }
+        // Only while developing: the released program must not carry the build machine's paths.
+        #[cfg(debug_assertions)]
         dirs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("lib"));
         let candidates = library_names()
             .iter()
