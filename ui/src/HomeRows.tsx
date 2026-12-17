@@ -1,6 +1,8 @@
 // Rows of the home screen that are not games: live TV and the streaming apps.
 import { useEffect, useState } from 'react'
-import { streamingApps, type StreamingApp } from './api'
+import { siteArt, streamingApps, type StreamingApp } from './api'
+import type { Item } from './data'
+import { heroOf } from './useDetails'
 import { clock, onNow, shown, tvChannels, tvNow, tvSources, type Channel, type Shows } from './tvApi'
 import { t } from './i18n'
 
@@ -49,12 +51,42 @@ export function useStreaming(): StreamingApp[] {
   const [apps, setApps] = useState<StreamingApp[]>([])
   useEffect(() => {
     let alive = true
-    streamingApps().then((list) => alive && setApps(list), () => undefined)
+    streamingApps()
+      .then((list) => {
+        if (!alive) return
+        setApps(list)
+        for (const app of list.filter((a) => !a.art && a.site)) {
+          siteArt(app.id).then((art) => alive && art && setApps((all) => all.map((a) => (a.id === app.id ? { ...a, art } : a))), () => undefined)
+        }
+      })
+      .catch(() => undefined)
     return () => {
       alive = false
     }
   }, [])
   return apps
+}
+
+/** The large art of the first of these games that has one; else its cover. */
+export function useArt(list: Item[]): string | undefined {
+  const [art, setArt] = useState<string>()
+  const key = list.slice(0, 4).map((i) => i.id).join('|')
+  useEffect(() => {
+    let alive = true
+    const tryNext = async () => {
+      for (const item of list.slice(0, 4)) {
+        const hero = await heroOf(item)
+        if (hero) return hero
+      }
+      return list.find((i) => i.cover)?.cover
+    }
+    tryNext().then((src) => alive && setArt(src), () => undefined)
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return art
 }
 
 /** A live channel: logo, name, what is on now and its progress. `tall` matches a game card. */
@@ -96,9 +128,13 @@ const TINTS: Record<string, string> = {
 }
 
 /** A place to go: a launcher section, a streaming service, an app. The name is written on the tile itself. */
-export function LaunchTile({ name, detail, glyph, id, card, onOpen }: {
+export function LaunchTile({ name, detail, glyph, id, card, art, logos, onOpen }: {
   name: string
   detail: string
+  /** Picture behind the name. */
+  art?: string
+  /** Channel logos, side by side behind the name. */
+  logos?: string[]
   /** Drawing for the launcher's own sections. */
   glyph?: Glyph
   /** Streaming service id: picks its color, and lets the controller hide it. */
@@ -108,8 +144,15 @@ export function LaunchTile({ name, detail, glyph, id, card, onOpen }: {
   onOpen: () => void
 }) {
   const kind = glyph === 'add' ? 'launch add' : glyph ? 'launch section' : 'launch'
+  const pictured = art || (logos && logos.length > 0)
   return (
-    <button className={`tile ${kind}`} style={id && TINTS[id] ? { background: TINTS[id] } : undefined} data-app={id} data-card={card} onClick={onOpen} aria-label={`${name}, ${detail}`}>
+    <button className={`tile ${kind}${pictured ? ' pictured' : ''}`} style={id && TINTS[id] ? { background: TINTS[id] } : undefined} data-app={id} data-card={card} onClick={onOpen} aria-label={`${name}, ${detail}`}>
+      {art && <img className="launch-art" src={art} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.display = 'none')} />}
+      {!art && logos && logos.length > 0 && (
+        <span className="launch-logos" aria-hidden="true">
+          {logos.map((src) => <img key={src} src={src} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />)}
+        </span>
+      )}
       {glyph && glyph !== 'add' && <svg className="launch-glyph" viewBox="0 0 24 24" aria-hidden="true">{GLYPHS[glyph]}</svg>}
       <span className="launch-text">
         <strong>{glyph === 'add' ? `+ ${name}` : name}</strong>

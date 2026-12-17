@@ -1,7 +1,7 @@
 import { startTransition, useRef, useState, type ReactNode, type WheelEventHandler } from 'react'
 import Button from './Button'
 import { openStreaming, type Collection } from './api'
-import { ChannelTile, LaunchTile, tvRow, useHomeTv, useStreaming } from './HomeRows'
+import { ChannelTile, LaunchTile, tvRow, useArt, useHomeTv, useStreaming } from './HomeRows'
 import Card, { playLabel, RunningBadge, Star, type ItemActions } from './Card'
 import { SOURCE_LABEL, STATUS_LABEL, type Item } from './data'
 import { ago, duration } from './format'
@@ -98,6 +98,9 @@ function Shelves({ items, collections, actions, hiddenApps, onWatch, onSection, 
   const sources = [...new Set(games.map((i) => i.source))].filter((s) => s !== 'emulator')
   const consoles = [...new Set(games.flatMap((i) => (i.source === 'emulator' && i.console ? [i.console] : [])))].sort()
   const most = AUTO.most(games)
+  const byUse = [...recent, ...most, ...games.filter((i) => i.favorite), ...games]
+  const gamesArt = useArt(byUse.filter((i) => i.source !== 'emulator'))
+  const consolesArt = useArt(byUse.filter((i) => i.source === 'emulator'))
   const pick = (list: Item[], at: number) => startTransition(() => setPicked({ id: list[at].id, near: around(list, at) }))
   const cards = (list: Item[]) => list.map((i, at) => <Card key={i.id} item={i} actions={actions} onFocus={() => pick(list, at)} />)
 
@@ -121,10 +124,10 @@ function Shelves({ items, collections, actions, hiddenApps, onWatch, onSection, 
       count: 1,
       children: (
         <>
-          <LaunchTile glyph="games" name={t('Games')} detail={t('{0} in the library', games.filter((i) => i.source !== 'emulator').length)} onOpen={() => onSection('all')} />
-          <LaunchTile glyph="tv" name={t('Live TV')} detail={tv.ready ? t('{0} channels', tv.channels.length) : t('Add your IPTV list')} onOpen={() => onSection('tv')} />
-          {consoles.length > 0 && <LaunchTile glyph="consoles" name={t('Emulators')} detail={t('{0} consoles', consoles.length)} onOpen={() => onSection('emulator')} />}
-          {services.map((a) => <LaunchTile key={a.id} id={a.id} name={a.name} detail={a.app ? t('Windows app') : t('Site')} onOpen={() => open(a.id)} />)}
+          <LaunchTile glyph="games" art={gamesArt} name={t('Games')} detail={t('{0} in the library', games.filter((i) => i.source !== 'emulator').length)} onOpen={() => onSection('all')} />
+          <LaunchTile glyph="tv" logos={[...channels, ...tv.channels].flatMap((c) => c.logo ?? []).filter((l, n, all) => all.indexOf(l) === n).slice(0, 6)} name={t('Live TV')} detail={tv.ready ? t('{0} channels', tv.channels.length) : t('Add your IPTV list')} onOpen={() => onSection('tv')} />
+          {consoles.length > 0 && <LaunchTile glyph="consoles" art={consolesArt} name={t('Emulators')} detail={t('{0} consoles', consoles.length)} onOpen={() => onSection('emulator')} />}
+          {services.map((a) => <LaunchTile key={a.id} id={a.id} art={a.art} name={a.name} detail={a.app ? t('Windows app') : t('Site')} onOpen={() => open(a.id)} />)}
           {ownApps.map((i) => (
             <LaunchTile key={i.id} card={i.id} name={i.name} detail={i.kind === 'site' ? t('Site') : t('App')} onOpen={() => actions.play(i)} />
           ))}

@@ -15,6 +15,8 @@ pub struct StreamingApp {
     /// Icon already on disk. A site's icon comes later, from `site_icon`.
     #[serde(flatten)]
     icon: Option<Icon>,
+    /// Wide picture for the tile, already on disk. Otherwise it comes from `site_art`.
+    art: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -48,6 +50,10 @@ fn icons_dir(app: &AppHandle) -> Result<PathBuf, String> {
 /// A stable file name per address.
 fn hash(text: &str) -> u64 {
     text.to_lowercase().bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
+}
+
+fn art_file(dir: &Path, site: &str) -> PathBuf {
+    dir.join(format!("art-{:016x}.jpg", hash(site)))
 }
 
 fn site_file(dir: &Path, site: &str) -> PathBuf {
@@ -86,7 +92,8 @@ pub fn streaming_apps(app: AppHandle) -> Vec<StreamingApp> {
                 let path = if offer.app { app_icon(dir, &offer.target) } else { Some(site_file(dir, &offer.site)).filter(|p| p.is_file()) };
                 icon(&app, path?)
             });
-            StreamingApp { offer, icon }
+            let art = dir.as_deref().map(|dir| art_file(dir, &offer.site)).filter(|p| p.is_file()).and_then(|p| shown(&app, p));
+            StreamingApp { offer, icon, art }
         })
         .collect()
 }
@@ -108,6 +115,22 @@ pub fn site_icon(app: AppHandle, site: String) -> Result<Option<Icon>, String> {
         image.save_with_format(&path, image::ImageFormat::Png).map_err(|e| e.to_string())?;
     }
     Ok(icon(&app, path))
+}
+
+/// A service's wide picture (the one its site shows when shared), read once and kept in the cache.
+#[tauri::command(async)]
+pub fn site_art(app: AppHandle, id: String) -> Result<Option<String>, String> {
+    let offer = streaming::offers(&[]).into_iter().find(|o| o.id == id).ok_or("This app is not on the list")?;
+    let dir = icons_dir(&app)?;
+    let path = art_file(&dir, &offer.site);
+    if !path.is_file() {
+        let Some(bytes) = streaming::site_art(&offer.site) else { return Ok(None) };
+        let Ok(image) = image::load_from_memory(&bytes) else { return Ok(None) };
+        let image = if image.width() > 960 { image.resize(960, 960, image::imageops::FilterType::Lanczos3) } else { image };
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        image.to_rgb8().save_with_format(&path, image::ImageFormat::Jpeg).map_err(|e| e.to_string())?;
+    }
+    Ok(shown(&app, path))
 }
 
 /// Opens a service's app or site. Only the addresses of the list are accepted.

@@ -134,6 +134,22 @@ pub fn icon_links(base: &str, html: &str) -> Vec<String> {
     list
 }
 
+/// The picture a page shows when shared (`og:image`, else `twitter:image`): usually a wide banner.
+pub fn share_image(base: &str, html: &str) -> Option<String> {
+    let mut twitter = None;
+    for tag in html.split('<').filter(|t| t.get(..5).is_some_and(|start| start.eq_ignore_ascii_case("meta "))) {
+        let tag = &tag[..tag.find('>').unwrap_or(tag.len())];
+        let kind = attribute(tag, "property").or_else(|| attribute(tag, "name")).map(str::to_ascii_lowercase);
+        let Some(url) = attribute(tag, "content").and_then(|c| resolve(base, c)) else { continue };
+        match kind.as_deref() {
+            Some("og:image" | "og:image:url" | "og:image:secure_url") => return Some(url),
+            Some("twitter:image" | "twitter:image:src") => twitter = twitter.or(Some(url)),
+            _ => {}
+        }
+    }
+    twitter
+}
+
 /// Is the file an image the launcher can read (PNG, JPEG, WebP or ICO)?
 fn is_image(bytes: &[u8]) -> bool {
     bytes.starts_with(b"\x89PNG")
@@ -152,6 +168,17 @@ pub fn site_icon(site: &str) -> Option<Vec<u8>> {
     };
     let page = get(site, 4 * 1024 * 1024).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
     icon_links(site, &page).iter().take(6).find_map(|url| get(url, 2 * 1024 * 1024).filter(|b| is_image(b)))
+}
+
+/// The site's own share picture, read from its home page. Asks only the site and the address it names.
+pub fn site_art(site: &str) -> Option<Vec<u8>> {
+    let agent = crate::sgdb::agent_with(20);
+    const BROWSER: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+    let get = |url: &str, limit: u64| {
+        agent.get(url).header("User-Agent", BROWSER).call().ok()?.body_mut().with_config().limit(limit).read_to_vec().ok()
+    };
+    let page = String::from_utf8_lossy(&get(site, 4 * 1024 * 1024)?).into_owned();
+    get(&share_image(site, &page)?, 8 * 1024 * 1024).filter(|b| is_image(b))
 }
 
 #[cfg(test)]
@@ -193,6 +220,14 @@ mod tests {
             ]
         );
         assert_eq!(icon_links("https://site.tv", ""), ["https://site.tv/apple-touch-icon.png", "https://site.tv/favicon.ico"]);
+    }
+
+    #[test]
+    fn finds_the_share_picture() {
+        let html = r#"<meta name="twitter:image" content="/t.jpg"><meta property="og:image" content="https://cdn.site.tv/og.jpg?a=1&amp;b=2">"#;
+        assert_eq!(share_image("https://site.tv/", html).as_deref(), Some("https://cdn.site.tv/og.jpg?a=1&b=2"));
+        assert_eq!(share_image("https://site.tv/", r#"<meta name="twitter:image" content="/t.jpg">"#).as_deref(), Some("https://site.tv/t.jpg"));
+        assert_eq!(share_image("https://site.tv/", "<p>nada</p>"), None);
     }
 
     #[test]

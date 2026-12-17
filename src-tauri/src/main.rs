@@ -677,6 +677,7 @@ fn main() {
             get_library,
             streaming::streaming_apps,
             streaming::site_icon,
+            streaming::site_art,
             streaming::open_streaming,
             set_hidden,
             get_shortcut,
