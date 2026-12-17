@@ -153,7 +153,7 @@ export function LaunchTile({ name, detail, glyph, id, card, art, covers, logo, o
   const [broken, setBroken] = useState(false)
   const picture = art && !broken
   const pictured = picture || (covers && covers.length > 0) || (!picture && logo)
-  const branded = picture && !glyph
+  const branded = (picture || logo) && !glyph
   return (
     <button className={`tile ${kind}${pictured ? ' pictured' : ''}${branded ? ' branded' : ''}`} style={id && TINTS[id] ? { background: TINTS[id] } : undefined} data-app={id} data-card={card} onClick={onOpen} aria-label={`${name}, ${detail}`}>
       {picture && <img className="launch-art" src={art} alt="" loading="lazy" onError={() => setBroken(true)} />}
