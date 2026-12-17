@@ -2,7 +2,8 @@
 
 use crate::{open, play, steam_root, system, UserData};
 use clauncher_core::achievements::{self, Achievements};
-use clauncher_core::db::{DiaryEntry, Extra};
+use clauncher_core::db::{DiaryEntry, Extra, TimeToBeat};
+use clauncher_core::{beat, igdb};
 use clauncher_core::pack::Event;
 use clauncher_core::program::is_runnable;
 use clauncher_core::Launch;
@@ -51,10 +52,69 @@ pub fn delete_diary(data: State<UserData>, entry: i64) -> Result<(), String> {
     data.with(|db| db.delete_diary(entry))
 }
 
-/// Looks up in the browser how long the game takes. The site offers no lookup for programs.
+/// After this long, the times are fetched again. Without a match, sooner: IGDB may add the game.
+const TIMES_LAST: i64 = 30 * 24 * 3600;
+const NO_MATCH_LASTS: i64 = 7 * 24 * 3600;
+
+fn keys() -> Result<igdb::Keys, String> {
+    crate::igdb_keys().ok_or_else(|| "Add the IGDB keys in Settings > Images to see how long games take".into())
+}
+
+/// How long the game takes, from IGDB. Kept in the database; without internet,
+/// what was kept is returned, or nothing, without an error.
+#[tauri::command(async)]
+pub fn get_time_to_beat(data: State<UserData>, id: String, refresh: bool) -> Result<Option<TimeToBeat>, String> {
+    let kept = data.with(|db| db.time_to_beat(&id))?;
+    let age = kept.as_ref().map_or(i64::MAX, |k| play::now() - k.checked);
+    let fresh = match &kept {
+        Some(k) if k.game.is_none() => age < NO_MATCH_LASTS || k.chosen,
+        Some(_) => age < TIMES_LAST,
+        None => false,
+    };
+    if fresh && !refresh {
+        return Ok(kept);
+    }
+    let keys = match keys() {
+        Ok(keys) => keys,
+        Err(_) if kept.is_some() && !refresh => return Ok(kept),
+        Err(e) => return Err(e),
+    };
+    let found = match kept.as_ref().filter(|k| k.chosen) {
+        Some(TimeToBeat { game: Some(game), .. }) => beat::refresh(&keys, game).map(|g| g.or_else(|| Some(game.clone()))),
+        Some(chosen) => return Ok(Some(chosen.clone())),
+        None => beat::find(&keys, &crate::details::named_item(&data, &id)?.name),
+    };
+    match found {
+        Ok(game) => {
+            let entry = TimeToBeat { game, chosen: kept.is_some_and(|k| k.chosen), checked: play::now() };
+            data.with(|db| db.set_time_to_beat(&id, &entry))?;
+            Ok(Some(entry))
+        }
+        Err(e) if refresh => Err(e.to_string()),
+        Err(_) => Ok(kept),
+    }
+}
+
+/// Games on IGDB with these words, to pick the right one by hand.
+#[tauri::command(async)]
+pub fn search_time_to_beat(words: String) -> Result<Vec<beat::Game>, String> {
+    beat::search(&keys()?, &words).map_err(|e| e.to_string())
+}
+
+/// The game the person chose, or `None` when it is not on IGDB. `forget` goes back to guessing.
+#[tauri::command(async)]
+pub fn set_time_to_beat(data: State<UserData>, id: String, game: Option<beat::Game>, forget: bool) -> Result<(), String> {
+    let entry = TimeToBeat { game, chosen: !forget, checked: if forget { 0 } else { play::now() } };
+    data.with(|db| db.set_time_to_beat(&id, &entry))
+}
+
+/// Looks up in the browser how long the game takes on How Long To Beat, by the name IGDB matched.
 #[tauri::command(async)]
 pub fn open_time_to_beat(data: State<UserData>, id: String) -> Result<(), String> {
-    let name = crate::details::named_item(&data, &id)?.name;
+    let name = match data.with(|db| db.time_to_beat(&id))?.and_then(|k| k.game) {
+        Some(game) => game.name,
+        None => crate::details::named_item(&data, &id)?.name,
+    };
     let query: String = name
         .bytes()
         .map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") })

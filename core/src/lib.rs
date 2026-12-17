@@ -10,6 +10,7 @@ pub mod db;
 pub mod discover;
 pub mod emulators;
 pub mod epic;
+pub mod beat;
 pub mod igdb;
 pub mod iptv;
 pub mod pack;

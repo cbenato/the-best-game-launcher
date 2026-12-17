@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ago, duration, size } from '../src/format.ts'
+import { ago, duration, hours, size } from '../src/format.ts'
 import { themeCss, themeLook, luminance, readable, readPrefs, defaultLook, variables } from '../src/prefs.ts'
 import { AUTO, droppedPrograms, groupItems, joinCopies, launchable, moveTo, orderSections, related, seriesOf } from '../src/library.ts'
 import { keepsCaret } from '../src/nav.ts'
@@ -36,6 +36,11 @@ test('dates, durations and sizes', () => {
   assert.equal(duration(20), 'less than 1 min')
   assert.equal(duration(3600), '1 h')
   assert.equal(duration(5430), '1 h 31 min')
+  assert.equal(hours(0), '–')
+  assert.equal(hours(600), '10 min')
+  assert.equal(hours(4 * 3600 + 1000), '4½ h')
+  assert.equal(hours(12 * 3600 + 500), '12 h')
+  assert.equal(hours(80.6 * 3600), '81 h')
   assert.equal(size(1024 ** 3 * 2.5), '2.5 GB')
 })
 

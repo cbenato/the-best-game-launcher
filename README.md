@@ -10,7 +10,7 @@ A launcher for Windows, Linux and macOS that brings together, in a single librar
 
 - **Library:** detects Steam, Riot, Epic and Xbox games, and finds games installed outside the stores. It also shows the games in your Steam account that are not installed.
 - **Emulators:** scans the folders you choose without changing anything in them, recognizes 36 consoles and dozens of emulators, and opens the game directly in full screen.
-- **Game page:** description, screenshots, trailer, Steam achievements, notes, diary, PDF manual and play time.
+- **Game page:** description, screenshots, trailer, Steam achievements, notes, diary, PDF manual, play time, and how long the game takes to beat (main story, extras and 100%) from IGDB, with a link to How Long To Beat.
 - **Organization:** favorites, collections, automatic collections, saved views, status, badges and custom fields.
 - **Mouse, keyboard and controller:** the selection follows the mouse pointer, and the arrows continue from where it stopped.
 - **Full-screen mode:** controller, on-screen keyboard, screen saver and a random game picker.
@@ -130,7 +130,7 @@ The launcher works without any key. With them, it finds more covers and informat
 | Service | What for | Where to create | Where to paste |
 | --- | --- | --- | --- |
 | SteamGridDB | Covers, backgrounds and logos | steamgriddb.com, in the profile preferences | Settings > Images |
-| IGDB, through Twitch | Info and covers for shortcuts and consoles | dev.twitch.tv/console | Settings > Images |
+| IGDB, through Twitch | Info and covers for shortcuts and consoles, and time to beat for every game (kept for 30 days) | dev.twitch.tv/console | Settings > Images |
 | Steam Web API | Full list of games in the account | steamcommunity.com/dev/apikey | Settings > Stores |
 
 ## Internet
