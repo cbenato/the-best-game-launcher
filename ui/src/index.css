@@ -165,8 +165,8 @@ body:has(.bulk) .launching { bottom: 6.2rem; }
 .rows.two { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
 .details h4 { margin: 1rem 0 .4rem; font-size: .85rem; font-weight: 600; color: var(--muted); }
 .details textarea { width: 100%; max-width: 44rem; margin-bottom: .6rem; padding: .6rem .75rem; border: 1px solid var(--control); border-radius: 8px; background: rgba(14, 15, 19, .6); color: inherit; font: inherit; resize: vertical; }
-.details section > .field, .details section > progress { max-width: 44rem; }
-.details section > .field input { flex: 1; min-width: 0; padding: .5rem .75rem; border: 1px solid var(--control); border-radius: 8px; background: rgba(14, 15, 19, .6); color: inherit; font: inherit; }
+.details section > .field, .details section > progress, .beat > .field { max-width: 44rem; }
+.details section > .field input, .beat > .field input { flex: 1; min-width: 0; padding: .5rem .75rem; border: 1px solid var(--control); border-radius: 8px; background: rgba(14, 15, 19, .6); color: inherit; font: inherit; }
 .details .rows { max-width: 44rem; }
 .medals { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .8rem; margin: 0; padding: 0; list-style: none; }
 .medals li { display: flex; gap: .7rem; min-width: 0; }
