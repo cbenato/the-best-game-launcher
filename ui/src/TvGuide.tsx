@@ -65,7 +65,7 @@ export default function TvGuide({ channels, now, onPlay }: { channels: Channel[]
 
   return (
     <div className="tv-guide-wrap">
-      <div className="tv-guide" ref={box}>
+      <div className="tv-guide" ref={box} style={{ scrollPadding: `${HEAD}px 0 0 ${NAMES}px` }}>
         <div className="tv-guide-inner" style={{ width: NAMES + width, height: HEAD + channels.length * ROW }}>
           <div className="tv-ruler" style={{ height: HEAD }}>
             <div className="tv-corner" style={{ width: NAMES }}>{new Date(now * 1000).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })}</div>

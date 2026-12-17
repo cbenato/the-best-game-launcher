@@ -59,8 +59,7 @@ export default function TvPage({ prefs, query, onPrefs, onError }: { prefs: TvPr
     load()
       .then(({ list, data }) => {
         if (prefs.resume && prefs.last && data.channels.some((c) => c.key === prefs.last)) setWatching(prefs.last)
-        if (list.length === 0) setManaging(true)
-        else refresh(null, true)
+        if (list.length > 0) refresh(null, true)
       })
       .catch(onError)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -155,8 +154,8 @@ export default function TvPage({ prefs, query, onPrefs, onError }: { prefs: TvPr
   return (
     <main className="tv-page">
       <nav className="chips bar" data-nav aria-label={t('TV')}>
-        <button className={mode === 'live' ? 'on' : ''} aria-pressed={mode === 'live'} onClick={() => setMode('live')}>{t('Live')}</button>
-        <button className={mode === 'guide' ? 'on' : ''} aria-pressed={mode === 'guide'} onClick={() => setMode('guide')}>{t('Guide')}</button>
+        <button data-choose className={mode === 'live' ? 'on' : ''} aria-pressed={mode === 'live'} onClick={() => setMode('live')}>{t('Live')}</button>
+        <button data-choose className={mode === 'guide' ? 'on' : ''} aria-pressed={mode === 'guide'} onClick={() => setMode('guide')}>{t('Guide')}</button>
         <span className="gap" />
         <small className="muted" role="status">
           {progress || (latest ? t('Updated at {0}', new Date(latest * 1000).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })) : '')}
@@ -182,19 +181,19 @@ export default function TvPage({ prefs, query, onPrefs, onError }: { prefs: TvPr
         <div className="tv-live">
           <aside className="tv-groups" data-nav aria-label={t('Groups')}>
             {([['all', t('All channels'), shown(channels, showHidden).length], ['favorites', t('Favorites'), channels.filter((c) => c.favorite).length], ['recent', t('Recent'), history.length]] as const).map(([id, name, count]) => (
-              <button key={id} className={prefs.group === id ? 'on' : ''} aria-pressed={prefs.group === id} onClick={() => onPrefs({ group: id })}>
+              <button key={id} data-choose className={prefs.group === id ? 'on' : ''} aria-pressed={prefs.group === id} onClick={() => onPrefs({ group: id })}>
                 <span>{name}</span><small>{count}</small>
               </button>
             ))}
             <hr />
             {groups.filter(([, g]) => showHidden || !g.hidden).map(([id, g]) => (
-              <button key={id} className={[prefs.group === id && 'on', g.hidden && 'hidden'].filter(Boolean).join(' ')} aria-pressed={prefs.group === id} onClick={() => onPrefs({ group: id })}>
+              <button key={id} data-choose className={[prefs.group === id && 'on', g.hidden && 'hidden'].filter(Boolean).join(' ')} aria-pressed={prefs.group === id} onClick={() => onPrefs({ group: id })}>
                 <span>{g.group || t('No group')}{many && <small className="muted"> · {sourceName(g.source)}</small>}</span>
                 <small>{g.count}</small>
               </button>
             ))}
           </aside>
-          <section className="tv-channels" aria-label={t('Channels')}>
+          <section key={prefs.group} className="tv-channels" aria-label={t('Channels')}>
             {group && (
               <div className="tv-group-head">
                 <h2>{group.group || t('No group')}</h2>

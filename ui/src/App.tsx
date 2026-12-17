@@ -641,7 +641,7 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
   const recent = items.filter((i) => i.last && !i.missing && !pinned.includes(i)).sort(ORDER.last).slice(0, QUICK)
 
   return (
-    <div className={split || section === 'home' ? 'app framed split' : 'app framed'}>
+    <div className={split || section === 'home' || section === 'tv' ? 'app framed split' : 'app framed'}>
       <Backdrop look={prefs.look} items={items} />
       <Titlebar pinned={pinned} recent={recent} onOpen={actions.open} />
       <header className="topbar" data-nav>

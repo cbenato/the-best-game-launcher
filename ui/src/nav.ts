@@ -70,7 +70,7 @@ function beside(a: Element, b: Element): boolean {
 /** Where to enter a group: at the active item, the nearest on the shelf or the first. */
 function entry(group: Group | undefined, from: HTMLElement, dir: Direction): HTMLElement | undefined {
   if (!group) return undefined
-  const active = group.items.find((el) => el.matches('.on'))
+  const active = group.items.find((el) => el.matches('.on:not(.tv-fav)'))
   if (active || !group.root.matches('.shelf')) return active ?? group.items[0]
   // Going down, enters at the first row; going up, at the last.
   const a = center(from)
@@ -112,10 +112,24 @@ function neighbor(from: HTMLElement, group: HTMLElement[], dir: Direction): HTML
 }
 
 const focus = (el: HTMLElement | undefined) => {
+  choose(el)
   if (!el) return
   glideTo(el)
   // Arrives in the search with the cursor at the end: one more right arrow already leaves it.
   if (el.matches('.search')) (el as HTMLInputElement).setSelectionRange(-1, -1)
+}
+
+/** How long the arrows or the controller stay on a menu item until it is chosen. Holding the arrow passes through. */
+const CHOOSE_DELAY = 150
+let choosing: number | undefined
+
+/** In menus marked with `data-choose`, stopping on an item already opens it. The focus stays where it is. */
+function choose(el: HTMLElement | undefined) {
+  clearTimeout(choosing)
+  if (!el?.matches('[data-choose]:not(.on)')) return
+  choosing = window.setTimeout(() => {
+    if (document.activeElement === el && !el.matches('.on')) el.click()
+  }, CHOOSE_DELAY)
 }
 
 const firstCard = () => document.querySelector<HTMLElement>('[data-start]') ?? document.querySelector<HTMLElement>('[data-card]') ?? undefined

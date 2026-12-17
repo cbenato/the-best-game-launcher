@@ -1,7 +1,10 @@
 /* Live TV */
-.tv-page { position: relative; }
-.tv-live { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 1.25rem; padding: .9rem 1.75rem 1.75rem; }
-.tv-groups { position: sticky; top: 5rem; align-self: start; display: flex; flex-direction: column; gap: .15rem; max-height: calc(100vh - 7rem); overflow: auto; padding-right: .25rem; }
+/* The page itself does not scroll: groups, channels and guide scroll on their own, above the bottom bar. */
+.tv-page { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tv-live { display: grid; flex: 1; min-height: 0; grid-template: minmax(0, 1fr) / 16rem minmax(0, 1fr); gap: 1.25rem; padding: .9rem 1.75rem 0; }
+.tv-channels { overflow: hidden auto; padding: 0 .25rem 1rem; }
+.tv-groups { display: flex; flex-direction: column; gap: .15rem; overflow: hidden auto; padding: 0 .25rem 1rem; }
+.tv-groups > * { flex: none; }
 .tv-groups button { display: flex; justify-content: space-between; gap: .5rem; padding: .5rem .7rem; border-radius: 8px; color: var(--muted); text-align: left; }
 .tv-groups button:hover, .tv-groups button:focus-visible { background: var(--panel); color: var(--text); }
 .tv-groups button.on { background: var(--control); color: var(--text); font-weight: 600; }
@@ -42,7 +45,7 @@
 .tv-sources textarea { width: 100%; padding: .6rem .75rem; border-radius: 8px; border: 1px solid var(--control); background: var(--bg); color: inherit; font: inherit; resize: vertical; }
 
 /* Guide */
-.tv-guide-wrap { display: flex; flex-direction: column; height: calc(100vh - 8.5rem); padding: .9rem 1.75rem 1rem; }
+.tv-guide-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: .9rem 1.75rem 1rem; }
 .tv-guide { position: relative; flex: 1; overflow: auto; border: 1px solid var(--line); border-radius: 10px; overscroll-behavior: contain; }
 .tv-guide-inner { position: relative; }
 .tv-ruler { position: sticky; top: 0; z-index: 3; background: var(--bg); border-bottom: 1px solid var(--line); }
@@ -65,7 +68,7 @@
 .tv-guide-detail p { flex-basis: 100%; margin: 0; max-width: 60rem; color: var(--muted); font-size: .9rem; line-height: 1.45; }
 
 /* Player: the video is below the page, which turns transparent. */
-.watching, .watching body { background: transparent !important; }
+.watching, .watching body { background: transparent !important; overflow: hidden; }
 .watching .app > :not(.tv-page), .watching .tv-page > :not(.tv-player) { visibility: hidden; }
 .tv-player { position: fixed; inset: 0; z-index: 50; visibility: visible; cursor: none; color: #fff; }
 .tv-player.chrome { cursor: default; }
