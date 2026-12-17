@@ -34,8 +34,9 @@ pub struct Offer {
     pub app: bool,
 }
 
-/// Every service, with the installed Store app where there is one.
-pub fn offers(packages: &[Package]) -> Vec<Offer> {
+/// Every service, with the installed app where there is one: a Store package, or a Start menu
+/// shortcut with the service's name (apps installed from Chrome or Edge, among others).
+pub fn offers(packages: &[Package], start_menu: &[std::path::PathBuf]) -> Vec<Offer> {
     SERVICES
         .iter()
         .map(|s| {
@@ -46,7 +47,11 @@ pub fn offers(packages: &[Package]) -> Vec<Offer> {
                     || (!name.contains("ms-resource:")
                         && std::iter::once(s.name).chain(s.aliases.iter().copied()).any(|n| n.eq_ignore_ascii_case(name)))
             });
-            let target = app.and_then(|p| p.apps.first().and_then(|a| p.app_target(a)));
+            let names = || std::iter::once(s.name).chain(s.aliases.iter().copied());
+            let link = || {
+                start_menu.iter().find(|l| l.file_stem().and_then(|n| n.to_str()).is_some_and(|n| names().any(|name| name.eq_ignore_ascii_case(n.trim()))))
+            };
+            let target = app.and_then(|p| p.apps.first().and_then(|a| p.app_target(a))).or_else(|| link().map(|l| l.to_string_lossy().into_owned()));
             Offer { id: s.id.into(), name: s.name.into(), app: target.is_some(), target: target.unwrap_or_else(|| s.site.into()), site: s.site.into() }
         })
         .collect()
@@ -191,7 +196,10 @@ mod tests {
             Package { full_name: "4DF9E0F8.Netflix_6.99.5.0_x64__mcm4njqhnhss8".into(), name: "Netflix".into(), apps: vec!["Netflix.App".into()], ..Package::default() },
             Package { full_name: "Example.MaxApp_1.0.0.0_x64__abc123".into(), name: "Max".into(), apps: vec!["App".into()], ..Package::default() },
         ];
-        let all = offers(&packages);
+        let links = [std::path::PathBuf::from("/menu/Chrome Apps/YouTube.lnk"), std::path::PathBuf::from("/menu/YouTube Music.lnk")];
+        let all = offers(&packages, &links);
+        assert_eq!(all.iter().find(|o| o.id == "youtube").unwrap().target, "/menu/Chrome Apps/YouTube.lnk");
+        assert!(!all.iter().find(|o| o.id == "twitch").unwrap().app);
         let netflix = all.iter().find(|o| o.id == "netflix").unwrap();
         assert!(netflix.app);
         assert_eq!(netflix.target, r"shell:AppsFolder\4DF9E0F8.Netflix_mcm4njqhnhss8!Netflix.App");

@@ -1,6 +1,6 @@
 // Rows of the home screen that are not games: live TV and the streaming apps.
 import { useEffect, useState } from 'react'
-import { siteArt, streamingApps, type StreamingApp } from './api'
+import { siteArt, siteIcon, streamingApps, type StreamingApp } from './api'
 import type { Item } from './data'
 import { heroOf } from './useDetails'
 import { clock, onNow, shown, tvChannels, tvNow, tvSources, type Channel, type Shows } from './tvApi'
@@ -55,8 +55,12 @@ export function useStreaming(): StreamingApp[] {
       .then((list) => {
         if (!alive) return
         setApps(list)
+        const update = (id: string, change: Partial<StreamingApp>) => alive && setApps((all) => all.map((a) => (a.id === id ? { ...a, ...change } : a)))
+        // Sites without a share picture (Netflix, Prime Video) show their own icon instead.
         for (const app of list.filter((a) => !a.art && a.site)) {
-          siteArt(app.id).then((art) => alive && art && setApps((all) => all.map((a) => (a.id === app.id ? { ...a, art } : a))), () => undefined)
+          siteArt(app.id)
+            .then((art) => art ?? (app.icon && !app.app ? undefined : siteIcon(app.site).then((found) => found && update(app.id, found)).then(() => undefined)))
+            .then((art) => art && update(app.id, { art }), () => undefined)
         }
       })
       .catch(() => undefined)
@@ -128,13 +132,15 @@ const TINTS: Record<string, string> = {
 }
 
 /** A place to go: a launcher section, a streaming service, an app. The name is written on the tile itself. */
-export function LaunchTile({ name, detail, glyph, id, card, art, logos, onOpen }: {
+export function LaunchTile({ name, detail, glyph, id, card, art, covers, logo, onOpen }: {
   name: string
   detail: string
-  /** Picture behind the name. */
+  /** Picture behind the name. A service's picture already shows its name, so the text steps aside. */
   art?: string
-  /** Channel logos, side by side behind the name. */
-  logos?: string[]
+  /** Game covers side by side, sharper than a stretched one. */
+  covers?: string[]
+  /** The service's icon, large in the middle, when there is no picture. */
+  logo?: string
   /** Drawing for the launcher's own sections. */
   glyph?: Glyph
   /** Streaming service id: picks its color, and lets the controller hide it. */
@@ -144,18 +150,22 @@ export function LaunchTile({ name, detail, glyph, id, card, art, logos, onOpen }
   onOpen: () => void
 }) {
   const kind = glyph === 'add' ? 'launch add' : glyph ? 'launch section' : 'launch'
-  const pictured = art || (logos && logos.length > 0)
+  const [broken, setBroken] = useState(false)
+  const picture = art && !broken
+  const pictured = picture || (covers && covers.length > 0) || (!picture && logo)
+  const branded = picture && !glyph
   return (
-    <button className={`tile ${kind}${pictured ? ' pictured' : ''}`} style={id && TINTS[id] ? { background: TINTS[id] } : undefined} data-app={id} data-card={card} onClick={onOpen} aria-label={`${name}, ${detail}`}>
-      {art && <img className="launch-art" src={art} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.display = 'none')} />}
-      {!art && logos && logos.length > 0 && (
-        <span className="launch-logos" aria-hidden="true">
-          {logos.map((src) => <img key={src} src={src} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />)}
+    <button className={`tile ${kind}${pictured ? ' pictured' : ''}${branded ? ' branded' : ''}`} style={id && TINTS[id] ? { background: TINTS[id] } : undefined} data-app={id} data-card={card} onClick={onOpen} aria-label={`${name}, ${detail}`}>
+      {picture && <img className="launch-art" src={art} alt="" loading="lazy" onError={() => setBroken(true)} />}
+      {!picture && logo && <img className="launch-logo" src={logo} alt="" />}
+      {!picture && covers && covers.length > 0 && (
+        <span className="launch-covers" aria-hidden="true">
+          {covers.map((src) => <img key={src} src={src} alt="" loading="lazy" />)}
         </span>
       )}
       {glyph && glyph !== 'add' && <svg className="launch-glyph" viewBox="0 0 24 24" aria-hidden="true">{GLYPHS[glyph]}</svg>}
       <span className="launch-text">
-        <strong>{glyph === 'add' ? `+ ${name}` : name}</strong>
+        {!branded && <strong>{glyph === 'add' ? `+ ${name}` : name}</strong>}
         <small>{detail}</small>
       </span>
     </button>

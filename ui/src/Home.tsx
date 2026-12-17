@@ -100,7 +100,7 @@ function Shelves({ items, collections, actions, hiddenApps, onWatch, onSection, 
   const most = AUTO.most(games)
   const byUse = [...recent, ...most, ...games.filter((i) => i.favorite), ...games]
   const gamesArt = useArt(byUse.filter((i) => i.source !== 'emulator'))
-  const consolesArt = useArt(byUse.filter((i) => i.source === 'emulator'))
+  const consoleCovers = byUse.filter((i) => i.source === 'emulator' && i.cover).flatMap((i) => i.cover ?? []).filter((c, n, all) => all.indexOf(c) === n).slice(0, 3)
   const pick = (list: Item[], at: number) => startTransition(() => setPicked({ id: list[at].id, near: around(list, at) }))
   const cards = (list: Item[]) => list.map((i, at) => <Card key={i.id} item={i} actions={actions} onFocus={() => pick(list, at)} />)
 
@@ -125,9 +125,9 @@ function Shelves({ items, collections, actions, hiddenApps, onWatch, onSection, 
       children: (
         <>
           <LaunchTile glyph="games" art={gamesArt} name={t('Games')} detail={t('{0} in the library', games.filter((i) => i.source !== 'emulator').length)} onOpen={() => onSection('all')} />
-          <LaunchTile glyph="tv" logos={[...channels, ...tv.channels].flatMap((c) => c.logo ?? []).filter((l, n, all) => all.indexOf(l) === n).slice(0, 6)} name={t('Live TV')} detail={tv.ready ? t('{0} channels', tv.channels.length) : t('Add your IPTV list')} onOpen={() => onSection('tv')} />
-          {consoles.length > 0 && <LaunchTile glyph="consoles" art={consolesArt} name={t('Emulators')} detail={t('{0} consoles', consoles.length)} onOpen={() => onSection('emulator')} />}
-          {services.map((a) => <LaunchTile key={a.id} id={a.id} art={a.art} name={a.name} detail={a.app ? t('Windows app') : t('Site')} onOpen={() => open(a.id)} />)}
+          <LaunchTile glyph="tv" name={t('Live TV')} detail={tv.ready ? t('{0} channels', tv.channels.length) : t('Add your IPTV list')} onOpen={() => onSection('tv')} />
+          {consoles.length > 0 && <LaunchTile glyph="consoles" covers={consoleCovers} name={t('Emulators')} detail={t('{0} consoles', consoles.length)} onOpen={() => onSection('emulator')} />}
+          {services.map((a) => <LaunchTile key={a.id} id={a.id} art={a.art} logo={a.icon} name={a.name} detail={a.app ? t('Windows app') : t('Site')} onOpen={() => open(a.id)} />)}
           {ownApps.map((i) => (
             <LaunchTile key={i.id} card={i.id} name={i.name} detail={i.kind === 'site' ? t('Site') : t('App')} onOpen={() => actions.play(i)} />
           ))}

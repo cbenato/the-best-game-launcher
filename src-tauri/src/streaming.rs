@@ -43,6 +43,25 @@ fn icon(app: &AppHandle, path: PathBuf) -> Option<Icon> {
     Some(Icon { icon: shown(app, path)?, color })
 }
 
+/// Shortcuts in the Start menu, this user's and everyone's.
+fn start_menu() -> Vec<PathBuf> {
+    fn walk(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for path in entries.flatten().map(|e| e.path()) {
+            if path.is_dir() && depth < 3 {
+                walk(&path, depth + 1, out);
+            } else if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
+                out.push(path);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for root in ["APPDATA", "PROGRAMDATA"].iter().filter_map(|v| std::env::var_os(v)) {
+        walk(&PathBuf::from(root).join(r"Microsoft\Windows\Start Menu\Programs"), 0, &mut out);
+    }
+    out
+}
+
 fn icons_dir(app: &AppHandle) -> Result<PathBuf, String> {
     paths::cache(app).map(|d| d.join("icons"))
 }
@@ -85,7 +104,7 @@ fn app_icon(_dir: &Path, _target: &str) -> Option<PathBuf> {
 #[tauri::command(async)]
 pub fn streaming_apps(app: AppHandle) -> Vec<StreamingApp> {
     let dir = icons_dir(&app).ok();
-    streaming::offers(&crate::found::packages())
+    streaming::offers(&crate::found::packages(), &start_menu())
         .into_iter()
         .map(|offer| {
             let icon = dir.as_deref().and_then(|dir| {
@@ -120,7 +139,7 @@ pub fn site_icon(app: AppHandle, site: String) -> Result<Option<Icon>, String> {
 /// A service's wide picture (the one its site shows when shared), read once and kept in the cache.
 #[tauri::command(async)]
 pub fn site_art(app: AppHandle, id: String) -> Result<Option<String>, String> {
-    let offer = streaming::offers(&[]).into_iter().find(|o| o.id == id).ok_or("This app is not on the list")?;
+    let offer = streaming::offers(&[], &[]).into_iter().find(|o| o.id == id).ok_or("This app is not on the list")?;
     let dir = icons_dir(&app)?;
     let path = art_file(&dir, &offer.site);
     if !path.is_file() {
@@ -136,6 +155,6 @@ pub fn site_art(app: AppHandle, id: String) -> Result<Option<String>, String> {
 /// Opens a service's app or site. Only the addresses of the list are accepted.
 #[tauri::command(async)]
 pub fn open_streaming(id: String) -> Result<(), String> {
-    let offer = streaming::offers(&crate::found::packages()).into_iter().find(|o| o.id == id).ok_or("This app is not on the list")?;
+    let offer = streaming::offers(&crate::found::packages(), &start_menu()).into_iter().find(|o| o.id == id).ok_or("This app is not on the list")?;
     open::open(&Launch::uri(offer.target))
 }
