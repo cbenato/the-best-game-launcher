@@ -108,7 +108,7 @@ fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
 /// then the others by size. The site's `favicon.ico` comes last.
 pub fn icon_links(base: &str, html: &str) -> Vec<String> {
     let mut found: Vec<(u32, String)> = Vec::new();
-    for tag in html.split('<').filter(|t| t.len() > 5 && t[..5].eq_ignore_ascii_case("link ")) {
+    for tag in html.split('<').filter(|t| t.get(..5).is_some_and(|start| start.eq_ignore_ascii_case("link "))) {
         let tag = &tag[..tag.find('>').unwrap_or(tag.len())];
         let Some(rel) = attribute(tag, "rel").map(str::to_ascii_lowercase) else { continue };
         if !rel.contains("icon") || rel.contains("mask-icon") {
@@ -177,7 +177,7 @@ mod tests {
             <LINK REL='shortcut icon' href=//cdn.example.com/f.ico>
             <link rel="mask-icon" href="/mask.svg"><link rel="icon" type="image/svg+xml" href="/i.svg">
             <link href="/touch.png?v=2&amp;x=1" rel="apple-touch-icon" sizes="152x152">
-            <link rel="icon" href="img/big.png" sizes="192x192"><link rel="stylesheet" href="/a.css">"#;
+            <link rel="icon" href="img/big.png" sizes="192x192"><link rel="stylesheet" href="/a.css"><p>a—b<a href="/x">é</a>"#;
         assert_eq!(
             icon_links("https://www.example.com/browse/home", html),
             [

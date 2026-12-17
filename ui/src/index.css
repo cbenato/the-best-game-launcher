@@ -293,9 +293,10 @@ progress::-webkit-progress-value { border-radius: 99px; background: var(--accent
 .tile { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; aspect-ratio: 16 / 9; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius); background: var(--panel); color: var(--text); text-align: left; font: inherit; cursor: pointer; box-shadow: 0 6px 16px rgba(0, 0, 0, .3); transition: transform .15s, background .15s; }
 .no-shadow .tile { box-shadow: none; }
 .tile:hover { background: var(--control); transform: translateY(-3px); }
-.tile-art { display: grid; place-items: center; min-height: 0; padding: .7rem .7rem 0; }
-.tile-art img { max-width: 70%; max-height: 100%; object-fit: contain; }
-.tile-app .tile-art img { width: 3.6rem; height: 3.6rem; max-height: 100%; border-radius: 14px; }
+.tile-art { position: relative; display: grid; place-items: center; min-height: 0; overflow: hidden; }
+/* The logo fits the space above the name, whatever its shape. */
+.tile-art img { position: absolute; inset: 1.9rem 20% .3rem; width: 60%; height: calc(100% - 2.2rem); object-fit: contain; }
+.tile-app .tile-art img { inset: .5rem 0 0; margin: auto; width: min(3.6rem, 80%); height: min(3.6rem, calc(100% - .8rem)); border-radius: 14px; }
 .tile-art b { display: grid; place-items: center; width: 3.2rem; height: 3.2rem; border-radius: 50%; background: var(--control); font-size: 1.3rem; text-transform: uppercase; }
 .tile-text { display: grid; padding: .45rem .75rem .6rem; min-width: 0; }
 .tile-text strong, .tile-text small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -307,7 +308,7 @@ progress::-webkit-progress-value { border-radius: 99px; background: var(--accent
 .tile progress::-webkit-progress-value { background: var(--accent); }
 .tile-more { background: transparent; border: 1px dashed var(--line); box-shadow: none; }
 .tile.tall { aspect-ratio: 2 / 3; align-self: start; }
-.tile.tall .tile-art img { max-width: 80%; }
+.tile.tall .tile-art img { inset: 1rem 10% .4rem; width: 80%; height: calc(100% - 1.4rem); }
 .tile:focus-visible, .keys .tile:focus { outline: 3px solid var(--focus); outline-offset: 3px; transform: translateY(-3px); }
 .tv .tile:focus-visible, .keys.tv .tile:focus { outline-width: 5px; outline-offset: 4px; transform: scale(1.04); }
 
