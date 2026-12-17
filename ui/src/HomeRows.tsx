@@ -55,7 +55,7 @@ export function useStreaming(): StreamingApp[] {
         if (!alive) return
         setApps(list)
         for (const app of list.filter((a) => !a.icon && a.site)) {
-          siteIcon(app.site).then((icon) => alive && icon && setApps((all) => all.map((a) => (a.id === app.id ? { ...a, icon } : a))), () => undefined)
+          siteIcon(app.site).then((found) => alive && found && setApps((all) => all.map((a) => (a.id === app.id ? { ...a, ...found } : a))), () => undefined)
         }
       })
       .catch(() => undefined)
@@ -67,15 +67,15 @@ export function useStreaming(): StreamingApp[] {
 }
 
 /** Icons of the person's own site shortcuts, which the library does not read from the internet. */
-export function useSiteIcons(items: Item[]): Record<string, string> {
-  const [icons, setIcons] = useState<Record<string, string>>({})
+export function useSiteIcons(items: Item[]): Record<string, { icon: string; color?: string }> {
+  const [icons, setIcons] = useState<Record<string, { icon: string; color?: string }>>({})
   const missing = items.filter((i) => i.kind === 'site' && !i.icon && !i.cover).map((i) => i.id).join('\n')
   useEffect(() => {
     let alive = true
     for (const id of missing.split('\n').filter(Boolean)) {
       getShortcut(id)
         .then((s) => siteIcon(s.target))
-        .then((icon) => alive && icon && setIcons((all) => ({ ...all, [id]: icon })), () => undefined)
+        .then((found) => alive && found && setIcons((all) => ({ ...all, [id]: found })), () => undefined)
     }
     return () => {
       alive = false
@@ -109,33 +109,41 @@ export function ChannelTile({ channel: c, shows, now, tall, onPlay, onFocus }: {
   )
 }
 
-/** An app or site: its own icon on a plain background, and the name. */
-export function AppTile({ name, icon, detail, id, card, onOpen }: {
+const GLYPHS = {
+  games: <><rect x="2.5" y="7" width="19" height="11" rx="5.5" /><path d="M7.5 10.5v4M5.5 12.5h4" /><circle cx="15.5" cy="11.5" r=".6" /><circle cx="17.5" cy="13.5" r=".6" /></>,
+  tv: <><rect x="2.5" y="5" width="19" height="13" rx="2" /><path d="M8 21h8M9 2l3 3 3-3" /></>,
+  consoles: <><rect x="6" y="3" width="12" height="18" rx="2" /><path d="M9 7h6v5H9zM9 16h1M14 16h1" /></>,
+  add: <path d="M12 6v12M6 12h12" />,
+}
+export type Glyph = keyof typeof GLYPHS
+
+/** A place to go: a launcher section, a streaming service, an app. The icon or drawing fills the tile; the name goes under it. */
+export function LaunchTile({ name, detail, icon, color, glyph, id, card, onOpen }: {
   name: string
-  icon?: string
   detail: string
+  icon?: string
+  /** Background of the tile: the icon's own, so the icon blends in. */
+  color?: string
+  /** Drawing for the launcher's own sections. */
+  glyph?: Glyph
   /** Streaming service id, for hiding it with the controller. */
   id?: string
   /** Library item id: the item's menu, favorite and hide keys work on it. */
   card?: string
   onOpen: () => void
 }) {
+  const kind = glyph ? (glyph === 'add' ? 'launch add' : 'launch section') : color ? 'launch filled' : 'launch'
   return (
-    <button className="tile tile-app" data-app={id} data-card={card} onClick={onOpen} aria-label={`${name}, ${detail}`}>
-      <span className="tile-art">{icon ? <img src={icon} alt="" /> : <b>{name.slice(0, 1)}</b>}</span>
-      <span className="tile-text">
-        <strong>{name}</strong>
-        <small>{detail}</small>
+    <button className={`tile ${kind}`} data-app={id} data-card={card} onClick={onOpen} aria-label={`${name}, ${detail}`}>
+      <span className="launch-art" style={color ? { background: color } : undefined}>
+        {glyph ? (
+          <svg viewBox="0 0 24 24" aria-hidden="true">{GLYPHS[glyph]}</svg>
+        ) : icon ? (
+          <img src={icon} alt="" onLoad={(e) => e.currentTarget.classList.toggle('small', e.currentTarget.naturalWidth < 96)} />
+        ) : (
+          <b>{name.slice(0, 1)}</b>
+        )}
       </span>
-    </button>
-  )
-}
-
-/** A tile that leads somewhere else: the full guide, adding an app. */
-export function MoreTile({ name, detail, onOpen }: { name: string; detail: string; onOpen: () => void }) {
-  return (
-    <button className="tile tile-more" onClick={onOpen}>
-      <span className="tile-art"><b>+</b></span>
       <span className="tile-text">
         <strong>{name}</strong>
         <small>{detail}</small>

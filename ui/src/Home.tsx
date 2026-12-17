@@ -1,7 +1,7 @@
 import { startTransition, useRef, useState, type ReactNode, type WheelEventHandler } from 'react'
 import Button from './Button'
 import { openStreaming, type Collection } from './api'
-import { AppTile, ChannelTile, MoreTile, tvRow, useHomeTv, useSiteIcons, useStreaming } from './HomeRows'
+import { ChannelTile, LaunchTile, tvRow, useHomeTv, useSiteIcons, useStreaming } from './HomeRows'
 import Card, { playLabel, RunningBadge, Star, type ItemActions } from './Card'
 import { SOURCE_LABEL, STATUS_LABEL, type Item } from './data'
 import { ago, duration } from './format'
@@ -61,8 +61,8 @@ interface Props {
   hiddenApps: string[]
   /** Plays a live channel in full screen. */
   onWatch: (key: string) => void
-  /** Opens the TV section, with the guide and every channel. */
-  onTv: () => void
+  /** Opens a section of the launcher: every game, live TV or the emulators. */
+  onSection: (section: 'all' | 'tv' | 'emulator') => void
   onAddApp: () => void
   onError: (e: unknown) => void
 }
@@ -77,12 +77,14 @@ interface Shelf {
   hint?: string
   /** Wide tiles (TV and apps) instead of covers. */
   wide?: boolean
+  /** One line that slides sideways. */
+  strip?: boolean
   count: number
   children: ReactNode
 }
 
 /** TV-style home: one featured game, always in view, and rows of games, channels and apps that scroll below it. */
-function Shelves({ items, collections, actions, hiddenApps, onWatch, onTv, onAddApp, onError }: Props) {
+function Shelves({ items, collections, actions, hiddenApps, onWatch, onSection, onAddApp, onError }: Props) {
   const rows = useRef<HTMLDivElement>(null)
   const [picked, setPicked] = useState<{ id: string; near: Item[] }>()
   const tv = useHomeTv()
@@ -114,6 +116,24 @@ function Shelves({ items, collections, actions, hiddenApps, onWatch, onTv, onAdd
 
   const shelves: Shelf[] = [
     {
+      name: t('Apps and sections'),
+      hint: '',
+      strip: true,
+      count: 1,
+      children: (
+        <>
+          <LaunchTile glyph="games" name={t('Games')} detail={t('{0} in the library', games.filter((i) => i.source !== 'emulator').length)} onOpen={() => onSection('all')} />
+          <LaunchTile glyph="tv" name={t('Live TV')} detail={tv.ready ? t('{0} channels', tv.channels.length) : t('Add your IPTV list')} onOpen={() => onSection('tv')} />
+          {consoles.length > 0 && <LaunchTile glyph="consoles" name={t('Emulators')} detail={t('{0} consoles', consoles.length)} onOpen={() => onSection('emulator')} />}
+          {services.map((a) => <LaunchTile key={a.id} id={a.id} name={a.name} icon={a.icon} color={a.color} detail={a.app ? t('Windows app') : t('Site')} onOpen={() => open(a.id)} />)}
+          {ownApps.map((i) => (
+            <LaunchTile key={i.id} card={i.id} name={i.name} icon={i.icon ?? siteIcons[i.id]?.icon} color={siteIcons[i.id]?.color} detail={i.kind === 'site' ? t('Site') : t('App')} onOpen={() => actions.play(i)} />
+          ))}
+          <LaunchTile glyph="add" name={t('Add app')} detail={t('A program or a site')} onOpen={onAddApp} />
+        </>
+      ),
+    },
+    {
       name: t('Continue'),
       count: resume.length,
       children: resume.map((r) =>
@@ -126,26 +146,8 @@ function Shelves({ items, collections, actions, hiddenApps, onWatch, onTv, onAdd
       name: t('Live TV'),
       hint: channels.some((c) => c.favorite) ? t('Favorite channels') : t('Watched recently'),
       wide: true,
-      count: tv.ready ? channels.length + 1 : 0,
-      children: (
-        <>
-          {channels.map((c) => <ChannelTile key={c.key} channel={c} shows={tv.shows} now={tv.now} onPlay={() => onWatch(c.key)} />)}
-          <MoreTile name={t('All channels')} detail={t('Guide and groups')} onOpen={onTv} />
-        </>
-      ),
-    },
-    {
-      name: t('Apps'),
-      hint: t('Open in their own app or site'),
-      wide: true,
-      count: services.length + ownApps.length + 1,
-      children: (
-        <>
-          {services.map((a) => <AppTile key={a.id} id={a.id} name={a.name} icon={a.icon} detail={a.app ? t('Windows app') : t('Site')} onOpen={() => open(a.id)} />)}
-          {ownApps.map((i) => <AppTile key={i.id} card={i.id} name={i.name} icon={i.icon ?? siteIcons[i.id]} detail={i.kind === 'site' ? t('Site') : t('App')} onOpen={() => actions.play(i)} />)}
-          <MoreTile name={t('Add app')} detail={t('A program or a site')} onOpen={onAddApp} />
-        </>
-      ),
+      count: channels.length,
+      children: channels.map((c) => <ChannelTile key={c.key} channel={c} shows={tv.shows} now={tv.now} onPlay={() => onWatch(c.key)} />),
     },
     ...([
       [t('Favorites'), games.filter((i) => i.favorite)],
@@ -160,10 +162,10 @@ function Shelves({ items, collections, actions, hiddenApps, onWatch, onTv, onAdd
     <main className="home">
       <Featured item={shown} items={items} actions={actions} onWheel={(e) => rows.current?.scrollBy({ top: e.deltaY, behavior: 'smooth' })} />
       <div className="shelves" data-scroll ref={rows}>
-      {shelves.map(({ name, hint, wide, count, children }, n) => count > 0 && (
+      {shelves.map(({ name, hint, wide, strip, count, children }, n) => count > 0 && (
         <section key={n} aria-label={name}>
           <h2>{name} <small>{hint ?? count}</small></h2>
-          <div className={wide ? 'shelf wide' : 'shelf'} data-nav>{children}</div>
+          <div className={strip ? 'shelf strip' : wide ? 'shelf wide' : 'shelf'} data-nav>{children}</div>
         </section>
       ))}
       </div>

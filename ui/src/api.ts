@@ -512,6 +512,8 @@ export interface StreamingApp {
   /** The Windows app is installed. */
   app: boolean
   icon?: string
+  /** The icon's own background color, when it has one. */
+  color?: string
 }
 
 /** Outside the app, `?tv` also shows the services, without icons. */
@@ -519,12 +521,12 @@ const DEMO_APPS: [string, string][] = [['netflix', 'Netflix'], ['prime', 'Prime 
 
 export async function streamingApps(): Promise<StreamingApp[]> {
   if (!inTauri) return new URLSearchParams(window.location.search).has('tv') ? DEMO_APPS.map(([id, name]) => ({ id, name, target: '', site: '', app: false })) : []
-  const list = await invoke<(Omit<StreamingApp, 'icon'> & { icon: string | null })[]>('streaming_apps')
-  return list.map((a) => ({ ...a, icon: a.icon ? convertFileSrc(a.icon) : undefined }))
+  const list = await invoke<(Omit<StreamingApp, 'icon' | 'color'> & { icon?: string; color?: string | null })[]>('streaming_apps')
+  return list.map((a) => ({ ...a, icon: a.icon ? convertFileSrc(a.icon) : undefined, color: a.color ?? undefined }))
 }
 /** Reads a site's own icon once; then it comes from the cache. */
-export const siteIcon = async (site: string): Promise<string | undefined> => {
-  const path = inTauri ? await invoke<string | null>('site_icon', { site }) : null
-  return path ? convertFileSrc(path) : undefined
+export const siteIcon = async (site: string): Promise<{ icon: string; color?: string } | undefined> => {
+  const found = inTauri ? await invoke<{ icon: string; color: string | null } | null>('site_icon', { site }) : null
+  return found ? { icon: convertFileSrc(found.icon), color: found.color ?? undefined } : undefined
 }
 export const openStreaming = (id: string) => invoke<void>('open_streaming', { id })

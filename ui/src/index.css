@@ -185,6 +185,11 @@ body:has(.bulk) .launching { bottom: 6.2rem; }
 .titlebar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; height: 2.4rem; padding-left: 1.75rem; background: var(--bg); user-select: none; }
 .titlebar .brand { display: flex; flex: none; align-items: center; gap: .5rem; margin-right: 1.2rem; pointer-events: none; }
 .titlebar .brand img { width: 1.25rem; height: 1.25rem; }
+/* Home: brand, sections, search and tools in one low bar. */
+.titlebar.joined { height: auto; min-height: 3.6rem; border-bottom: 1px solid var(--line); }
+.joined-bar { display: flex; flex: 1; align-items: center; gap: .6rem; min-width: 0; padding: .5rem 0; }
+.joined-bar .sections { flex: none; flex-wrap: nowrap; }
+.joined-bar .search { flex: 0 1 12rem; width: auto; min-width: 6rem; margin-left: auto; }
 .quick { display: flex; gap: .25rem; min-width: 0; overflow: hidden; }
 .quick button { display: flex; flex: 0 1 auto; align-items: center; gap: .45rem; min-width: 2.2rem; max-width: 11rem; padding: .2rem .5rem; border-radius: 7px; color: var(--muted); font-size: .78rem; }
 .quick button:hover { background: var(--panel); color: var(--text); }
@@ -290,15 +295,14 @@ progress::-webkit-progress-value { border-radius: 99px; background: var(--accent
 .shelf { display: grid; grid-template-columns: repeat(auto-fill, calc(var(--card) * .94)); justify-content: space-between; gap: 1.4rem .85rem; padding: .7rem 1.75rem 1rem; }
 /* Channels and apps: wide tiles. A channel in "Continue" stands as tall as a game's cover. */
 .shelf.wide { grid-template-columns: repeat(auto-fill, minmax(calc(var(--card) * 1.05), 1fr)); gap: 1rem .85rem; }
-.tile { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; aspect-ratio: 16 / 9; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius); background: var(--panel); color: var(--text); text-align: left; font: inherit; cursor: pointer; box-shadow: 0 6px 16px rgba(0, 0, 0, .3); transition: transform .15s, background .15s; }
+.tile { position: relative; display: flex; flex-direction: column; aspect-ratio: 16 / 9; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius); background: var(--panel); color: var(--text); text-align: left; font: inherit; cursor: pointer; box-shadow: 0 6px 16px rgba(0, 0, 0, .3); transition: transform .15s, background .15s; }
 .no-shadow .tile { box-shadow: none; }
 .tile:hover { background: var(--control); transform: translateY(-3px); }
-.tile-art { position: relative; display: grid; place-items: center; min-height: 0; overflow: hidden; }
-/* The logo fits the space above the name, whatever its shape. */
-.tile-art img { position: absolute; inset: 1.9rem 20% .3rem; width: 60%; height: calc(100% - 2.2rem); object-fit: contain; }
-.tile-app .tile-art img { inset: .5rem 0 0; margin: auto; width: min(3.6rem, 80%); height: min(3.6rem, calc(100% - .8rem)); border-radius: 14px; }
-.tile-art b { display: grid; place-items: center; width: 3.2rem; height: 3.2rem; border-radius: 50%; background: var(--control); font-size: 1.3rem; text-transform: uppercase; }
-.tile-text { display: grid; padding: .45rem .75rem .6rem; min-width: 0; }
+.tile-art { position: relative; flex: 1 1 0; min-height: 3rem; }
+/* The logo fits the space above the name and below the LIVE badge, whatever its shape. */
+.tile-art img { position: absolute; top: 1.9rem; bottom: .3rem; left: 20%; width: 60%; height: calc(100% - 2.2rem); object-fit: contain; }
+.tile-art b, .launch-art b { position: absolute; inset: 0; margin: auto; display: grid; place-items: center; width: 3.2rem; height: 3.2rem; border-radius: 50%; background: var(--control); font-size: 1.3rem; text-transform: uppercase; }
+.tile-text { display: grid; flex: none; padding: .45rem .75rem .6rem; min-width: 0; }
 .tile-text strong, .tile-text small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tile-text strong { font-size: .9rem; }
 .tile-text small { font-size: .75rem; color: var(--muted); }
@@ -306,11 +310,29 @@ progress::-webkit-progress-value { border-radius: 99px; background: var(--accent
 .tile progress { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 3px; border: 0; appearance: none; background: color-mix(in oklab, var(--text) 18%, transparent); }
 .tile progress::-webkit-progress-bar { background: transparent; }
 .tile progress::-webkit-progress-value { background: var(--accent); }
-.tile-more { background: transparent; border: 1px dashed var(--line); box-shadow: none; }
 .tile.tall { aspect-ratio: 2 / 3; align-self: start; }
-.tile.tall .tile-art img { inset: 1rem 10% .4rem; width: 80%; height: calc(100% - 1.4rem); }
+.tile.tall .tile-art img { top: 1.9rem; left: 10%; width: 80%; height: calc(100% - 2.4rem); }
+/* The first row stays on one line and slides sideways, like a TV's app row. */
+.shelf.strip { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc(var(--card) * .9); justify-content: start; overflow: auto hidden; padding-top: .9rem; padding-bottom: 1.2rem; scrollbar-width: none; scroll-padding-inline: 1.75rem; }
+/* Apps and sections: the art is a tile of its own, the name goes under it, like a TV's app row. */
+.tile.launch { aspect-ratio: auto; overflow: visible; background: none; box-shadow: none; }
+.tile.launch:hover { background: none; }
+.launch-art { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius); background: var(--panel); box-shadow: 0 6px 16px rgba(0, 0, 0, .3); transition: transform .15s; }
+.no-shadow .launch-art { box-shadow: none; }
+.tile.launch:hover .launch-art { transform: translateY(-3px); }
+.launch-art img { width: auto; height: 56%; max-width: 70%; object-fit: contain; border-radius: 16%; }
+.launch-art img.small { height: 40%; image-rendering: auto; }
+.launch.filled .launch-art img { height: 72%; border-radius: 0; }
+.launch.section .launch-art { background: color-mix(in oklab, var(--accent) 80%, var(--bg)); color: var(--on-accent); }
+.launch.add .launch-art { background: transparent; border: 1px dashed var(--line); box-shadow: none; color: var(--muted); }
+.launch-art svg { width: 34%; height: 34%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.launch .tile-text { padding: .55rem .15rem 0; }
 .tile:focus-visible, .keys .tile:focus { outline: 3px solid var(--focus); outline-offset: 3px; transform: translateY(-3px); }
+.tile.launch:focus-visible, .keys .tile.launch:focus { outline: 0; transform: none; }
+.tile.launch:focus-visible .launch-art, .keys .tile.launch:focus .launch-art { outline: 3px solid var(--focus); outline-offset: 3px; transform: translateY(-3px); }
 .tv .tile:focus-visible, .keys.tv .tile:focus { outline-width: 5px; outline-offset: 4px; transform: scale(1.04); }
+.tv .tile.launch:focus-visible, .keys.tv .tile.launch:focus { outline: 0; transform: none; }
+.tv .tile.launch:focus-visible .launch-art, .keys.tv .tile.launch:focus .launch-art { outline-width: 5px; outline-offset: 4px; transform: scale(1.04); }
 
 /* Focus view */
 .focus-view { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(15rem, 24vw, 24rem) minmax(0, 1fr); margin-top: .7rem; border-top: 1px solid var(--line); }

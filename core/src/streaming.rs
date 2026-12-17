@@ -123,8 +123,11 @@ pub fn icon_links(base: &str, html: &str) -> Vec<String> {
         found.push((score, url));
     }
     found.sort_by(|a, b| b.0.cmp(&a.0));
+    // Large icons first; then the touch icon most sites keep at this address, even unnamed.
+    let large = found.iter().take_while(|(score, _)| *score >= 150).count();
     let mut list: Vec<String> = found.into_iter().map(|(_, u)| u).collect();
     if let Some(origin) = origin(base) {
+        list.insert(large, format!("{origin}/apple-touch-icon.png"));
         list.push(format!("{origin}/favicon.ico"));
     }
     list.dedup();
@@ -148,7 +151,7 @@ pub fn site_icon(site: &str) -> Option<Vec<u8>> {
         agent.get(url).header("User-Agent", BROWSER).call().ok()?.body_mut().with_config().limit(limit).read_to_vec().ok()
     };
     let page = get(site, 4 * 1024 * 1024).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-    icon_links(site, &page).iter().take(5).find_map(|url| get(url, 2 * 1024 * 1024).filter(|b| is_image(b)))
+    icon_links(site, &page).iter().take(6).find_map(|url| get(url, 2 * 1024 * 1024).filter(|b| is_image(b)))
 }
 
 #[cfg(test)]
@@ -183,12 +186,13 @@ mod tests {
             [
                 "https://www.example.com/touch.png?v=2&x=1",
                 "https://www.example.com/browse/img/big.png",
+                "https://www.example.com/apple-touch-icon.png",
                 "https://cdn.example.com/f.ico",
                 "https://www.example.com/favicon-16.png",
                 "https://www.example.com/favicon.ico",
             ]
         );
-        assert_eq!(icon_links("https://site.tv", ""), ["https://site.tv/favicon.ico"]);
+        assert_eq!(icon_links("https://site.tv", ""), ["https://site.tv/apple-touch-icon.png", "https://site.tv/favicon.ico"]);
     }
 
     #[test]

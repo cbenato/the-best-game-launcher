@@ -838,4 +838,8 @@ export const pt: Record<string, string> = {
   '{0} left the home screen.': '{0} saiu da tela inicial.',
   'Show all streaming apps on the home screen': 'Mostrar todos os apps de streaming na tela inicial',
   'This app is not on the list': 'Este app não está na lista',
+  'Apps and sections': 'Apps e seções',
+  '{0} in the library': '{0} na biblioteca',
+  '{0} consoles': '{0} consoles',
+  'Add your IPTV list': 'Adicione sua lista de IPTV',
 }

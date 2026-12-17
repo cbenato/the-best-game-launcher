@@ -13,7 +13,32 @@ pub struct StreamingApp {
     #[serde(flatten)]
     offer: Offer,
     /// Icon already on disk. A site's icon comes later, from `site_icon`.
-    icon: Option<String>,
+    #[serde(flatten)]
+    icon: Option<Icon>,
+}
+
+#[derive(Serialize)]
+pub struct Icon {
+    icon: String,
+    /// The icon's own background, to paint the tile with. Transparent icons have none.
+    color: Option<String>,
+}
+
+/// Color of the icon's corner, if the icon has a solid background there.
+fn background(path: &Path) -> Option<String> {
+    let image = image::open(path).ok()?.to_rgba8();
+    let (w, h) = image.dimensions();
+    let corners = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)].map(|(x, y)| image.get_pixel(x, y).0);
+    if corners.iter().any(|p| p[3] < 250) {
+        return None;
+    }
+    let [r, g, b] = [0, 1, 2].map(|c| corners.iter().map(|p| p[c] as u32).sum::<u32>() / 4);
+    Some(format!("#{r:02x}{g:02x}{b:02x}"))
+}
+
+fn icon(app: &AppHandle, path: PathBuf) -> Option<Icon> {
+    let color = background(&path);
+    Some(Icon { icon: shown(app, path)?, color })
 }
 
 fn icons_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -59,7 +84,7 @@ pub fn streaming_apps(app: AppHandle) -> Vec<StreamingApp> {
         .map(|offer| {
             let icon = dir.as_deref().and_then(|dir| {
                 let path = if offer.app { app_icon(dir, &offer.target) } else { Some(site_file(dir, &offer.site)).filter(|p| p.is_file()) };
-                shown(&app, path?)
+                icon(&app, path?)
             });
             StreamingApp { offer, icon }
         })
@@ -68,7 +93,7 @@ pub fn streaming_apps(app: AppHandle) -> Vec<StreamingApp> {
 
 /// Icon of a site, read from the site once and kept in the cache.
 #[tauri::command(async)]
-pub fn site_icon(app: AppHandle, site: String) -> Result<Option<String>, String> {
+pub fn site_icon(app: AppHandle, site: String) -> Result<Option<Icon>, String> {
     if !site.starts_with("https://") && !site.starts_with("http://") {
         return Ok(None);
     }
@@ -82,7 +107,7 @@ pub fn site_icon(app: AppHandle, site: String) -> Result<Option<String>, String>
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         image.save_with_format(&path, image::ImageFormat::Png).map_err(|e| e.to_string())?;
     }
-    Ok(shown(&app, path))
+    Ok(icon(&app, path))
 }
 
 /// Opens a service's app or site. Only the addresses of the list are accepted.
