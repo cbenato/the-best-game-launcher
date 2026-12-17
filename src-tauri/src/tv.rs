@@ -282,11 +282,16 @@ pub struct Channels {
     /// Now and next, by channel key.
     now: HashMap<String, Vec<Show>>,
     history: Vec<String>,
+    /// The same channels, with when each was last watched.
+    watched: Vec<(String, i64)>,
 }
 
 #[tauri::command(async)]
 pub fn tv_channels(tv: State<Tv>) -> Result<Channels, String> {
-    tv.with(|db| Ok(Channels { channels: db.channels()?, now: db.now_next(now())?, history: db.history()? }))
+    tv.with(|db| {
+        let watched = db.watched_at()?;
+        Ok(Channels { channels: db.channels()?, now: db.now_next(now())?, history: watched.iter().map(|(k, _)| k.clone()).collect(), watched })
+    })
 }
 
 #[tauri::command(async)]

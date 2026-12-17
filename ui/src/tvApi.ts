@@ -96,8 +96,11 @@ export const saveSource = (form: SourceForm) => invoke<number>('tv_save_source',
 export const removeSource = (id: number) => invoke<void>('tv_remove_source', { id })
 export const readMessage = (text: string) => invoke<{ server: string; user: string; pass: string } | null>('tv_read_message', { text })
 export const refreshTv = async (id: number | null, stale: boolean): Promise<TvSource[]> => (inTauri ? invoke('tv_refresh', { id, stale }) : [])
-export const tvChannels = async (): Promise<{ channels: Channel[]; now: Shows; history: string[] }> =>
-  inTauri ? invoke('tv_channels') : demo ? { channels: demoChannels(), now: demoShows(Date.now() / 1000 - 3600, Date.now() / 1000 + 4 * 3600), history: ['1:demo3'] } : { channels: [], now: {}, history: [] }
+/** `watched` is the history with when each channel was last watched, in seconds since 1970. */
+export const tvChannels = async (): Promise<{ channels: Channel[]; now: Shows; history: string[]; watched: [string, number][] }> =>
+  inTauri ? invoke('tv_channels')
+  : demo ? { channels: demoChannels(), now: demoShows(Date.now() / 1000 - 3600, Date.now() / 1000 + 4 * 3600), history: ['1:demo3'], watched: [['1:demo3', Date.now() / 1000 - 5400]] }
+  : { channels: [], now: {}, history: [], watched: [] }
 export const tvNow = async (): Promise<Shows> => (inTauri ? invoke('tv_now') : {})
 export const tvGuide = async (keys: string[], from: number, to: number): Promise<Shows> => (inTauri ? invoke('tv_guide', { keys, from, to }) : demo ? demoShows(from, to) : {})
 export const tvSearch = async (words: string): Promise<[string, Show][]> => (inTauri ? invoke('tv_search', { words }) : [])

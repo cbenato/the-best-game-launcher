@@ -13,6 +13,7 @@ mod packs;
 mod paths;
 mod play;
 mod player;
+mod streaming;
 mod system;
 mod tv;
 mod wishes;
@@ -327,6 +328,11 @@ fn get_library(app: AppHandle, data: State<UserData>, running: State<play::Runni
     if let Ok(dir) = cover_cache_dir(&app).map(|d| d.with_file_name("icons")) {
         for item in items.iter_mut().filter(|i| i.source == Source::Manual && i.cover.is_none()) {
             item.icon = icon::cached(&dir, &item.launch.target).map(|p| p.to_string_lossy().into_owned());
+        }
+    }
+    if let Ok(dir) = cover_cache_dir(&app).map(|d| d.with_file_name("icons")) {
+        for item in items.iter_mut().filter(|i| i.source == Source::Manual && i.cover.is_none() && i.icon.is_none()) {
+            item.icon = streaming::cached_site_icon(&dir, &item.launch.target).map(|p| p.to_string_lossy().into_owned());
         }
     }
     // Icons live in the store folders: allows only the files in use.
@@ -669,6 +675,10 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_library,
+            streaming::streaming_apps,
+            streaming::site_icon,
+            streaming::site_art,
+            streaming::open_streaming,
             set_hidden,
             get_shortcut,
             save_shortcut,

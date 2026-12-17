@@ -66,6 +66,8 @@ export interface Prefs {
   saver: number
   /** Hidden items stay in the grid, dimmed. */
   showHidden: boolean
+  /** Streaming services taken off the home screen. */
+  hiddenApps: string[]
   views: SavedView[]
   look: Look
   profiles: { name: string; look: Look }[]
@@ -155,7 +157,7 @@ export function themeCss(css: string, file: (name: string) => string): string {
     )
 }
 
-export const defaultPrefs: Prefs = { told: '', setup: false, saver: 10, showHidden: false, views: [], look: defaultLook, profiles: [], view: 'grid', sort: 'name', sections: {}, order: [], hiddenSections: [], section: 'home', pins: [], hiddenFields: [], goal: 12, tv: defaultTv }
+export const defaultPrefs: Prefs = { told: '', setup: false, saver: 10, showHidden: false, hiddenApps: [], views: [], look: defaultLook, profiles: [], view: 'grid', sort: 'name', sections: {}, order: [], hiddenSections: [], section: 'home', pins: [], hiddenFields: [], goal: 12, tv: defaultTv }
 
 /** Reads what was saved, filling in with the default whatever is missing or comes from an old version. */
 export function readPrefs(json: string | null): Prefs {
