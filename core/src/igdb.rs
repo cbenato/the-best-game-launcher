@@ -40,6 +40,34 @@ fn token(agent: &ureq::Agent, keys: &Keys) -> Result<String, Error> {
     Ok(token.into())
 }
 
+/// Asks IGDB one question in its query language. An answer that is not a list is an error, never "nothing found".
+pub(crate) fn query(keys: &Keys, endpoint: &str, body: &str) -> Result<Vec<Value>, Error> {
+    let agent = sgdb::agent();
+    let token = token(&agent, keys)?;
+    let sent = agent
+        .post(format!("https://api.igdb.com/v4/{endpoint}"))
+        .header("Client-ID", &keys.id)
+        .header("Authorization", format!("Bearer {token}"))
+        .send(body);
+    let text = match sent.and_then(|mut r| r.body_mut().read_to_string()) {
+        Ok(text) => text,
+        Err(ureq::Error::StatusCode(401)) => {
+            *AUTH.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            return Err(Error::Other("IGDB refused the keys".into()));
+        }
+        Err(_) => return Err(Error::Other("could not reach IGDB".into())),
+    };
+    match serde_json::from_str(&text) {
+        Ok(Value::Array(list)) => Ok(list),
+        _ => Err(Error::Other("unexpected answer from IGDB".into())),
+    }
+}
+
+/// Text that can go between quotes in a query.
+pub(crate) fn quoted(text: &str) -> String {
+    text.chars().filter(|c| !matches!(c, '"' | '\\' | ';') && !c.is_control()).collect::<String>().trim().to_string()
+}
+
 /// Checks the keys by asking for a new authorization.
 pub fn check(keys: &Keys) -> Result<(), Error> {
     *AUTH.lock().unwrap_or_else(|e| e.into_inner()) = None;

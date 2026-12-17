@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  addDiary, backupSaves, deleteDiary, getExtras, getManual, openManual, openTimeToBeat, setManual, pickFile, restoreSaves, setExtra,
+  addDiary, backupSaves, deleteDiary, getExtras, getManual, openManual, setManual, pickFile, restoreSaves, setExtra,
   type Achievement, type Extra, type Extras,
 } from './api'
 import Button from './Button'
@@ -8,6 +8,7 @@ import type { Item } from './data'
 import { ago, duration, size } from './format'
 import { knownExtras } from './useDetails'
 import { locale, t } from './i18n'
+import TimeToBeat from './TimeToBeat'
 
 const fileName = (path: string) => path.split(/[\\/]/).at(-1) ?? ''
 
@@ -146,6 +147,15 @@ export function Adjust({ item, extras, load, onError }: Props) {
   return (
     <section>
       <h3>{t('Time to beat')}</h3>
+      <TimeToBeat
+        item={item}
+        onError={onError}
+        onGoal={(minutes) => {
+          setHours(String(minutes / 60))
+          save({ estimate: minutes })
+        }}
+      />
+      <h4>{t('My goal')}</h4>
       <form
         className="field"
         onSubmit={(e) => {
@@ -156,7 +166,6 @@ export function Adjust({ item, extras, load, onError }: Props) {
       >
         <input aria-label={t('Hours to beat')} inputMode="decimal" placeholder={t('Hours')} value={hours} onChange={(e) => setHours(e.target.value)} />
         <Button type="submit">{t('Save')}</Button>
-        <Button icon="external" onClick={() => openTimeToBeat(item.id).catch(onError)}>{t('Look up on How Long To Beat')}</Button>
       </form>
       {extras.estimate && (
         <>

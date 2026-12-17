@@ -312,6 +312,31 @@ export const setExtra = (id: string, extra: Extra) => invoke<void>('set_extra', 
 export const addDiary = (id: string, text: string) => invoke<void>('add_diary', { id, text })
 export const deleteDiary = (entry: number) => invoke<void>('delete_diary', { entry })
 export const openTimeToBeat = (id: string) => invoke<void>('open_time_to_beat', { id })
+/** A game on IGDB. Times in seconds; 0 when nobody reported one. */
+export interface BeatGame {
+  id: number
+  name: string
+  year: number | null
+  main: number
+  extra: number
+  full: number
+  /** How many players reported times. */
+  reports: number
+  platforms: string
+}
+export interface TimeToBeat {
+  /** null when IGDB has no matching game. */
+  game: BeatGame | null
+  /** The person chose the game by hand. */
+  chosen: boolean
+  checked: number
+}
+/** null when it was never fetched and there is no internet. */
+export const getTimeToBeat = async (id: string, refresh = false): Promise<TimeToBeat | null> =>
+  inTauri ? invoke('get_time_to_beat', { id, refresh }) : null
+export const searchTimeToBeat = (words: string) => invoke<BeatGame[]>('search_time_to_beat', { words })
+/** game null: not on IGDB. forget: guess from the name again. */
+export const setTimeToBeat = (id: string, game: BeatGame | null, forget = false) => invoke<void>('set_time_to_beat', { id, game, forget })
 /** They return how many bytes were copied. */
 export const backupSaves = (id: string) => invoke<number>('backup_saves', { id })
 export const restoreSaves = (id: string) => invoke<number>('restore_saves', { id })
