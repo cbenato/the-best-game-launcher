@@ -17,6 +17,15 @@ export function duration(seconds: number): string {
   return rest ? t('{0} h {1} min', Math.floor(minutes / 60), rest) : `${minutes / 60} h`
 }
 
+/** Hours the way the site shows them: halves under 50 hours, whole hours above. */
+export function hours(seconds: number): string {
+  if (!seconds) return '–'
+  const h = seconds / 3600
+  const rounded = h < 50 ? Math.round(h * 2) / 2 : Math.round(h)
+  if (rounded < 1) return `${Math.max(1, Math.round(seconds / 60))} min`
+  return `${Number.isInteger(rounded) ? rounded : `${Math.floor(rounded)}½`} h`
+}
+
 export function size(bytes: number): string {
   const units = ['KB', 'MB', 'GB', 'TB']
   let value = bytes / 1024

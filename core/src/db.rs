@@ -109,7 +109,21 @@ const MIGRATIONS: &[&str] = &[
     // 9: PDF manual of each game and wishlist.
     "CREATE TABLE manual (item_id TEXT PRIMARY KEY, path TEXT NOT NULL) STRICT;
     CREATE TABLE wish (appid INTEGER PRIMARY KEY, json TEXT NOT NULL) STRICT;",
+    // 10: How Long To Beat times kept between visits.
+    "CREATE TABLE time_to_beat (item_id TEXT PRIMARY KEY, json TEXT NOT NULL) STRICT;",
 ];
+
+/// What How Long To Beat says about an item, and when it was asked.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TimeToBeat {
+    /// `None` when the site has no matching game.
+    pub game: Option<crate::beat::Game>,
+    /// The person chose the game (or said it is not on the site): never guessed again.
+    pub chosen: bool,
+    /// Seconds since 1970.
+    pub checked: i64,
+}
 
 /// Cover badge and fields created by the person.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -587,6 +601,21 @@ impl Db {
         )
     }
 
+    /// The How Long To Beat entry kept for an item.
+    pub fn time_to_beat(&self, item_id: &str) -> Result<Option<TimeToBeat>, String> {
+        let json: Option<String> = self
+            .conn
+            .query_row("SELECT json FROM time_to_beat WHERE item_id = ?1", [item_id], |r| r.get(0))
+            .optional()
+            .map_err(db_err)?;
+        Ok(json.and_then(|j| serde_json::from_str(&j).ok()))
+    }
+
+    pub fn set_time_to_beat(&self, item_id: &str, entry: &TimeToBeat) -> Result<(), String> {
+        let json = serde_json::to_string(entry).map_err(|e| e.to_string())?;
+        self.run("INSERT OR REPLACE INTO time_to_beat (item_id, json) VALUES (?1, ?2)", params![item_id, json])
+    }
+
     /// A game's diary, from newest to oldest.
     pub fn diary(&self, item_id: &str) -> Result<Vec<DiaryEntry>, String> {
         let read = || -> rusqlite::Result<Vec<DiaryEntry>> {
@@ -763,7 +792,7 @@ impl Db {
 
     /// Deletes everything stored about an item that no longer exists.
     pub fn forget(&self, item_id: &str) -> Result<(), String> {
-        for table in ["item_override", "collection_item", "session", "game_info", "item_link", "item_extra", "diary", "item_mark", "added", "manual"] {
+        for table in ["item_override", "collection_item", "session", "game_info", "item_link", "item_extra", "diary", "item_mark", "added", "manual", "time_to_beat"] {
             self.run(&format!("DELETE FROM {table} WHERE item_id = ?1"), [item_id])?;
         }
         Ok(())
@@ -924,6 +953,10 @@ mod tests {
         let extra = Extra { note: "x".into(), estimate: Some(90), ..Extra::default() };
         db.set_extra("a", &extra).unwrap();
         assert_eq!((db.extra("a").unwrap(), db.extra("z").unwrap()), (extra, Extra::default()));
+        assert_eq!(db.time_to_beat("a").unwrap(), None);
+        let times = TimeToBeat { game: Some(crate::beat::Game { id: 7, name: "A".into(), main: 3600, ..Default::default() }), chosen: true, checked: 9 };
+        db.set_time_to_beat("a", &times).unwrap();
+        assert_eq!(db.time_to_beat("a").unwrap(), Some(times));
         db.add_diary("a", 5, " hi ").unwrap();
         assert!(db.add_diary("a", 5, " ").is_err());
         let entry = db.diary("a").unwrap().remove(0);
