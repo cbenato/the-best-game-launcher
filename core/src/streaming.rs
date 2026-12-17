@@ -12,15 +12,17 @@ struct Service {
     packages: &'static [&'static str],
     /// Other names the app shows in the Start menu.
     aliases: &'static [&'static str],
+    /// Application id inside the package, for when Windows does not list it.
+    app_id: &'static str,
 }
 
 const SERVICES: &[Service] = &[
-    Service { id: "netflix", name: "Netflix", site: "https://www.netflix.com/browse", packages: &["4df9e0f8.netflix"], aliases: &[] },
-    Service { id: "prime", name: "Prime Video", site: "https://www.primevideo.com", packages: &["amazonvideo.primevideo"], aliases: &["Amazon Prime Video", "Prime Video for Windows"] },
-    Service { id: "hbomax", name: "HBO Max", site: "https://play.hbomax.com", packages: &[], aliases: &["Max"] },
-    Service { id: "disney", name: "Disney+", site: "https://www.disneyplus.com", packages: &["disney.37853fc22b2ce"], aliases: &["Disney Plus"] },
-    Service { id: "youtube", name: "YouTube", site: "https://www.youtube.com", packages: &[], aliases: &[] },
-    Service { id: "twitch", name: "Twitch", site: "https://www.twitch.tv", packages: &[], aliases: &[] },
+    Service { id: "netflix", name: "Netflix", site: "https://www.netflix.com/browse", packages: &["4df9e0f8.netflix"], aliases: &[], app_id: "Netflix.App" },
+    Service { id: "prime", name: "Prime Video", site: "https://www.primevideo.com", packages: &["amazonvideo.primevideo"], aliases: &["Amazon Prime Video", "Prime Video for Windows"], app_id: "App" },
+    Service { id: "hbomax", name: "HBO Max", site: "https://play.hbomax.com", packages: &[], aliases: &["Max"], app_id: "App" },
+    Service { id: "disney", name: "Disney+", site: "https://www.disneyplus.com", packages: &["disney.37853fc22b2ce"], aliases: &["Disney Plus"], app_id: "App" },
+    Service { id: "youtube", name: "YouTube", site: "https://www.youtube.com", packages: &[], aliases: &[], app_id: "App" },
+    Service { id: "twitch", name: "Twitch", site: "https://www.twitch.tv", packages: &[], aliases: &[], app_id: "App" },
 ];
 
 /// A service as the home screen shows it: its Windows app when installed, otherwise its site.
@@ -51,7 +53,11 @@ pub fn offers(packages: &[Package], start_menu: &[std::path::PathBuf]) -> Vec<Of
             let link = || {
                 start_menu.iter().find(|l| l.file_stem().and_then(|n| n.to_str()).is_some_and(|n| names().any(|name| name.eq_ignore_ascii_case(n.trim()))))
             };
-            let target = app.and_then(|p| p.apps.first().and_then(|a| p.app_target(a))).or_else(|| link().map(|l| l.to_string_lossy().into_owned()));
+            // The package's own list first; some packages list nothing, or other entries before the app.
+            let target = app.and_then(|p| {
+                let listed = p.apps.iter().find(|a| a.eq_ignore_ascii_case(s.app_id)).or(p.apps.first());
+                p.app_target(listed.map_or(s.app_id, String::as_str))
+            }).or_else(|| link().map(|l| l.to_string_lossy().into_owned()));
             Offer { id: s.id.into(), name: s.name.into(), app: target.is_some(), target: target.unwrap_or_else(|| s.site.into()), site: s.site.into() }
         })
         .collect()
@@ -193,7 +199,9 @@ mod tests {
     #[test]
     fn prefers_the_installed_app() {
         let packages = [
-            Package { full_name: "4DF9E0F8.Netflix_6.99.5.0_x64__mcm4njqhnhss8".into(), name: "Netflix".into(), apps: vec!["Netflix.App".into()], ..Package::default() },
+            // Windows may list no applications for a package.
+            Package { full_name: "4DF9E0F8.Netflix_6.99.5.0_x64__mcm4njqhnhss8".into(), name: "ms-resource:AppName".into(), apps: vec![], ..Package::default() },
+            Package { full_name: "AmazonVideo.PrimeVideo_2.0.0.0_x64__pwbj9vvecjh7j".into(), name: "Prime Video for Windows".into(), apps: vec!["PWA".into()], ..Package::default() },
             Package { full_name: "Example.MaxApp_1.0.0.0_x64__abc123".into(), name: "Max".into(), apps: vec!["App".into()], ..Package::default() },
         ];
         let links = [std::path::PathBuf::from("/menu/Chrome Apps/YouTube.lnk"), std::path::PathBuf::from("/menu/YouTube Music.lnk")];
@@ -203,6 +211,7 @@ mod tests {
         let netflix = all.iter().find(|o| o.id == "netflix").unwrap();
         assert!(netflix.app);
         assert_eq!(netflix.target, r"shell:AppsFolder\4DF9E0F8.Netflix_mcm4njqhnhss8!Netflix.App");
+        assert_eq!(all.iter().find(|o| o.id == "prime").unwrap().target, r"shell:AppsFolder\AmazonVideo.PrimeVideo_pwbj9vvecjh7j!PWA");
         assert_eq!(all.iter().find(|o| o.id == "hbomax").unwrap().target, r"shell:AppsFolder\Example.MaxApp_abc123!App");
         let disney = all.iter().find(|o| o.id == "disney").unwrap();
         assert!(!disney.app);
