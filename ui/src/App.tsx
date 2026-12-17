@@ -74,6 +74,8 @@ const RESIZED = 150
 /** On the home screen the bar is one line: only the main sections and tools. The rest stays in the palette (Ctrl+K). */
 const HOME_BAR: Section[] = ['home', 'all', 'emulator', 'tv', 'stats']
 const HOME_TOOLS: string[] = ['command', 'settings', 'power', 'exit', 'full']
+/** The stores and shortcuts, which leave the bar for a row of their own under "Games". */
+const STORES_OF = (order: Section[]) => order.filter((s) => !HOME_BAR.includes(s))
 
 export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: boolean }) {
   const [prefs, setPrefs] = useState(saved)
@@ -658,37 +660,29 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
   return (
     <div className={split || section === 'home' || section === 'tv' ? 'app framed split' : 'app framed'}>
       <Backdrop look={prefs.look} items={items} />
-      {section === 'home' ? (
-        <Titlebar pinned={pinned} recent={recent} onOpen={actions.open}>
-          <SectionBar
-            sections={order.filter((s) => HOME_BAR.includes(s)).map((s) => ({ id: s, label: s === 'all' ? t('Games') : label(s) }))}
-            current={section}
-            onPick={pick}
-            onMove={(from, to) => changePrefs({ order: moveTo(orderSections(available, prefs.order, []), from, to) })}
-          />
-          <input className="search" aria-label={t('Search')} placeholder={t('Search')} value={query} onChange={(e) => setQuery(e.target.value)} />
-          <div className="tools" role="group">
-            {tools.flat().filter(([icon]) => HOME_TOOLS.includes(icon)).map(([icon, name, run]) => <Button key={name} variant="subtle" icon={icon} tip={name} onClick={run} />)}
+      <Titlebar pinned={pinned} recent={recent} onOpen={actions.open}>
+        <SectionBar
+          sections={order.filter((s) => HOME_BAR.includes(s)).map((s) => ({ id: s, label: s === 'all' ? t('Games') : label(s) }))}
+          current={STORES_OF(order).includes(section) ? 'all' : section}
+          onPick={pick}
+          onMove={(from, to) => changePrefs({ order: moveTo(orderSections(available, prefs.order, []), from, to) })}
+        />
+        <input className="search" aria-label={t('Search')} placeholder={t('Search')} value={query} onChange={(e) => setQuery(e.target.value)} />
+        {(section === 'home' ? [tools.flat().filter(([icon]) => HOME_TOOLS.includes(icon))] : tools).map((group, n) => (
+          <div key={n} className="tools" role="group">
+            {group.map(([icon, name, run]) => <Button key={name} variant="subtle" icon={icon} tip={name} onClick={run} />)}
           </div>
-        </Titlebar>
-      ) : (
-        <>
-        <Titlebar pinned={pinned} recent={recent} onOpen={actions.open} />
-        <header className="topbar" data-nav>
-          <SectionBar
-            sections={order.map((s) => ({ id: s, label: label(s), count: counts.get(s) }))}
-            current={section}
-            onPick={pick}
-            onMove={(from, to) => changePrefs({ order: moveTo(orderSections(available, prefs.order, []), from, to) })}
-          />
-          <input className="search" aria-label={t('Search')} placeholder={t('Search')} value={query} onChange={(e) => setQuery(e.target.value)} />
-          {tools.map((group, n) => (
-            <div key={n} className="tools" role="group">
-              {group.map(([icon, name, run]) => <Button key={name} variant="subtle" icon={icon} tip={name} onClick={run} />)}
-            </div>
+        ))}
+      </Titlebar>
+
+      {(section === 'all' || STORES_OF(order).includes(section)) && STORES_OF(order).length > 0 && (
+        <nav className="chips bar" data-nav aria-label={t('Stores')}>
+          {(['all', ...STORES_OF(order)] as Section[]).map((s) => (
+            <button key={s} data-choose className={section === s ? 'on' : ''} aria-pressed={section === s} onClick={() => pick(s)}>
+              {label(s)}{counts.get(s) !== undefined && <small> {counts.get(s)}</small>}
+            </button>
           ))}
-        </header>
-        </>
+        </nav>
       )}
 
       {section === 'emulator' && (

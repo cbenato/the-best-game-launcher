@@ -188,8 +188,6 @@ body:has(.bulk) .launching { bottom: 6.2rem; }
 /* Home: brand, sections, search and tools in one low bar. */
 .titlebar.joined { height: auto; min-height: 3.6rem; border-bottom: 1px solid var(--line); }
 .joined-bar { display: flex; flex: 1; align-items: center; gap: .6rem; min-width: 0; padding: .5rem 0; }
-.joined-bar .sections { flex: none; flex-wrap: nowrap; }
-.joined-bar .search { flex: 0 1 12rem; width: auto; min-width: 6rem; margin-left: auto; }
 .quick { display: flex; gap: .25rem; min-width: 0; overflow: hidden; }
 .quick button { display: flex; flex: 0 1 auto; align-items: center; gap: .45rem; min-width: 2.2rem; max-width: 11rem; padding: .2rem .5rem; border-radius: 7px; color: var(--muted); font-size: .78rem; }
 .quick button:hover { background: var(--panel); color: var(--text); }
@@ -490,3 +488,11 @@ video.saver-art { animation: saver-in 1s ease-out .2s both; }
 .wish-list small { display: block; color: var(--muted); }
 .wish-list mark { padding: .1rem .4rem; border-radius: 5px; background: #2b8a3e; color: #fff; font-weight: 600; }
 .wish-list .actions { margin: 0; }
+
+/* One bar for the window and the sections, also in full screen. */
+.titlebar.joined .topbar { position: static; flex: 1; flex-wrap: nowrap; min-width: 0; padding: .5rem 0; border: 0; background: none; }
+.titlebar.joined .sections { order: 0; flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; overflow: auto hidden; scrollbar-width: none; }
+.titlebar.joined .search { flex: 0 1 12rem; width: auto; min-width: 6rem; margin-left: auto; }
+.titlebar.joined .tools { flex: none; }
+.tv .titlebar.joined { display: flex; padding-right: 1.75rem; }
+.tv .titlebar.joined .window, .tv .titlebar.joined .drag { display: none; }

@@ -33,7 +33,7 @@ export default function Titlebar({ pinned, recent, onOpen, children }: Props) {
     <div className={children ? 'titlebar joined' : 'titlebar'} data-tauri-drag-region>
       <span className="brand"><img src="/favicon.svg" alt="" />The Best Game Launcher</span>
       {children ? (
-        <header className="joined-bar" data-nav>{children}</header>
+        <header className="topbar joined-bar" data-nav>{children}</header>
       ) : (
         <div className="quick" data-nav aria-label={t('Pinned and recent')} role="group">
           {pinned.map(quick)}
