@@ -132,7 +132,12 @@ function choose(el: HTMLElement | undefined) {
   }, CHOOSE_DELAY)
 }
 
-const firstCard = () => document.querySelector<HTMLElement>('[data-start]') ?? document.querySelector<HTMLElement>('[data-card]') ?? undefined
+/** Where the controller starts: the apps and sections on the home screen, otherwise the play button or the first game. */
+const firstCard = () =>
+  document.querySelector<HTMLElement>('.shelf.strip .tile') ??
+  document.querySelector<HTMLElement>('[data-start]') ??
+  document.querySelector<HTMLElement>('[data-card]') ??
+  undefined
 
 export function focusFirstCard() {
   focus(firstCard())
