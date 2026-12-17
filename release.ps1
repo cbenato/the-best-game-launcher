@@ -15,6 +15,9 @@ $env:CARGO_ENCODED_RUSTFLAGS = @(
   "--remap-path-prefix=$cargo=/cargo"
   "--remap-path-prefix=$PSScriptRoot=/project"
 ) -join $sep
+# Video player for live TV, bundled with the installer and the portable version.
+& .\scripts\libmpv.ps1
+if ($LASTEXITCODE) { throw 'Could not get libmpv' }
 if ($Test) {
   cargo test --workspace --release --locked
   if ($LASTEXITCODE) { throw 'The tests failed' }
@@ -40,6 +43,9 @@ if (Test-Path "$bundle\portable") { Remove-Item "$bundle\portable" -Recurse -For
 New-Item -ItemType Directory $portable | Out-Null
 Copy-Item $exe "$portable\The Best Game Launcher.exe"
 Copy-Item LICENSE, THIRD-PARTY-NOTICES.md $portable
+New-Item -ItemType Directory "$portable\lib" | Out-Null
+Copy-Item src-tauri\lib\libmpv-2.dll "$portable\lib\"
+
 New-Item -ItemType File "$portable\portable.txt" | Out-Null
 Compress-Archive $portable "$bundle\portable\The Best Game Launcher_${version}_x64-portable.zip"
 "Version $version ready in target\release\bundle (nsis and portable), without this computer's paths."

@@ -78,7 +78,10 @@ function visible(box: Element, axis: 'x' | 'y'): [number, number] {
   const r = box.getBoundingClientRect()
   // The title stuck to the top of the dialog covers what passes underneath.
   const head = box.querySelector(':scope > .head')?.getBoundingClientRect().bottom ?? r.top
-  return axis === 'x' ? [r.left, r.right] : [Math.max(r.top, head), r.bottom]
+  // A ruler or column stuck to the box's edge is declared with scroll-padding.
+  const { scrollPaddingTop, scrollPaddingLeft } = getComputedStyle(box)
+  const stuck = (size: string) => parseFloat(size) || 0
+  return axis === 'x' ? [r.left + stuck(scrollPaddingLeft), r.right] : [Math.max(r.top + stuck(scrollPaddingTop), head), r.bottom]
 }
 
 /** How much is left to scroll now. Measured on every frame: the screen may change midway. */
@@ -98,6 +101,8 @@ function remaining(el: Element, { box, axis }: Scroller): number {
     const want = top - first < 1 ? shelf.getBoundingClientRect().top : top - MARGIN / 2
     return Math.max(-at, Math.min(max - at, want - visible(box, axis)[0]))
   }
+  // Stuck to the side, it is always in view.
+  if (x && getComputedStyle(el).position === 'sticky') return 0
   const r = el.getBoundingClientRect()
   const card = el.matches('[data-card]')
   const want = distance(x ? [r.left, r.right] : [r.top, r.bottom], visible(box, axis), MARGIN, card && !x)

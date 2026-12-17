@@ -15,7 +15,10 @@ export const AUTO = {
 export type Auto = keyof typeof AUTO
 export const isAuto = (filter: unknown): filter is Auto => typeof filter === 'string' && Object.hasOwn(AUTO, filter)
 
-export type Section = 'home' | 'all' | Source | 'stats'
+export type Section = 'home' | 'all' | Source | 'tv' | 'stats'
+
+/** Sections that are a screen of their own, not a grid of games. */
+export const isPage = (s: Section) => s === 'home' || s === 'stats' || s === 'tv'
 
 /** Merges copies into the main item. A copy without its main stays on its own. */
 export function joinCopies(items: Item[], links: Record<string, string>): Item[] {

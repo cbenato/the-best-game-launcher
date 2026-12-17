@@ -16,7 +16,7 @@ function sample(): Item[] {
 }
 
 /** Calls the core. Errors come back already in the screen's language. */
-const invoke = <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
+export const invoke = <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
   call<T>(command, args).catch((e) => {
     throw translateCore(String(e))
   })

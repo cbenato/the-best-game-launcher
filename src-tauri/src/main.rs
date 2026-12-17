@@ -12,7 +12,9 @@ mod open;
 mod packs;
 mod paths;
 mod play;
+mod player;
 mod system;
+mod tv;
 mod wishes;
 
 #[cfg(windows)]
@@ -636,6 +638,7 @@ fn main() {
         .setup(|app| {
             open::set_practice(&app.config().identifier);
             app.manage(UserData::open(app.handle()));
+            app.manage(tv::Tv::open(app.handle()));
             app.manage(play::Running::default());
             app.manage(system::Opening::default());
             // The interface can only read images from the cover folders.
@@ -762,7 +765,30 @@ fn main() {
             details::choose_cover,
             set_sgdb_key,
             fetch_cover,
-            launch
+            launch,
+            tv::tv_sources,
+            tv::tv_get_source,
+            tv::tv_read_message,
+            tv::tv_save_source,
+            tv::tv_remove_source,
+            tv::tv_refresh,
+            tv::tv_channels,
+            tv::tv_now,
+            tv::tv_guide,
+            tv::tv_search,
+            tv::tv_set_favorite,
+            tv::tv_set_hidden,
+            tv::tv_set_number,
+            tv::tv_set_guide_id,
+            tv::tv_guide_channels,
+            tv::tv_set_group_hidden,
+            tv::tv_play,
+            tv::tv_stop,
+            tv::tv_close,
+            tv::tv_place,
+            tv::tv_set,
+            tv::tv_tracks,
+            tv::tv_info
         ])
         .run(tauri::generate_context!())
         .expect("error starting the launcher");

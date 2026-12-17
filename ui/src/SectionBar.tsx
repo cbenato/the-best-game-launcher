@@ -39,7 +39,7 @@ export default function SectionBar({ sections, current, onPick, onMove }: Props)
       {sections.map((s) => (
         <button
           key={s.id}
-          data-section={s.id}
+          data-section={s.id} data-choose
           className={[current === s.id && 'on', drag?.from === s.id && 'dragging', drag && drag.over === s.id && drag.from !== s.id && 'over'].filter(Boolean).join(' ')}
           onPointerDown={(e) => {
             if (e.button === 0) start.current = { id: s.id, x: e.clientX, moved: false }

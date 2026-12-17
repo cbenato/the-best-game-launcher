@@ -57,7 +57,7 @@ function groups(): Group[] {
   const modal = topDialog()
   const roots = modal ? [modal] : [...document.querySelectorAll('[data-nav]')]
   return roots
-    .map((root) => ({ root, items: [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.checkVisibility()) }))
+    .map((root) => ({ root, items: [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.checkVisibility({ visibilityProperty: true })) }))
     .filter((g) => g.items.length > 0)
 }
 
@@ -70,7 +70,7 @@ function beside(a: Element, b: Element): boolean {
 /** Where to enter a group: at the active item, the nearest on the shelf or the first. */
 function entry(group: Group | undefined, from: HTMLElement, dir: Direction): HTMLElement | undefined {
   if (!group) return undefined
-  const active = group.items.find((el) => el.matches('.on'))
+  const active = group.items.find((el) => el.matches('.on:not(.tv-fav)'))
   if (active || !group.root.matches('.shelf')) return active ?? group.items[0]
   // Going down, enters at the first row; going up, at the last.
   const a = center(from)
@@ -112,10 +112,24 @@ function neighbor(from: HTMLElement, group: HTMLElement[], dir: Direction): HTML
 }
 
 const focus = (el: HTMLElement | undefined) => {
+  choose(el)
   if (!el) return
   glideTo(el)
   // Arrives in the search with the cursor at the end: one more right arrow already leaves it.
   if (el.matches('.search')) (el as HTMLInputElement).setSelectionRange(-1, -1)
+}
+
+/** How long the arrows or the controller stay on a menu item until it is chosen. Holding the arrow passes through. */
+const CHOOSE_DELAY = 150
+let choosing: number | undefined
+
+/** In menus marked with `data-choose`, stopping on an item already opens it. The focus stays where it is. */
+function choose(el: HTMLElement | undefined) {
+  clearTimeout(choosing)
+  if (!el?.matches('[data-choose]:not(.on)')) return
+  choosing = window.setTimeout(() => {
+    if (document.activeElement === el && !el.matches('.on')) el.click()
+  }, CHOOSE_DELAY)
 }
 
 const firstCard = () => document.querySelector<HTMLElement>('[data-start]') ?? document.querySelector<HTMLElement>('[data-card]') ?? undefined
@@ -394,6 +408,14 @@ function pressA(actions: Actions) {
   else activate()
 }
 
+export type PadInput = Direction | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'view' | 'start' | 'stick'
+let grabbed: ((input: PadInput) => boolean) | undefined
+/** A full-screen screen, like the TV player, takes the controller: returning true means it handled the input. */
+export function grabPad(handler?: (input: PadInput) => boolean) {
+  grabbed = handler
+}
+const taken = (input: PadInput) => grabbed?.(input) === true
+
 /** Reads one controller frame. Separate from the loop so it can be tested. */
 export function createPadReader(actions: Actions, go = move, press = () => pressA(actions)) {
   // Starts as "everything pressed": whoever was already holding a button must release it first.
@@ -442,20 +464,20 @@ export function createPadReader(actions: Actions, go = move, press = () => press
       if (dir !== held) {
         held = dir
         nextRepeat = now + REPEAT_DELAY
-        if (dir) go(dir)
+        if (dir && !taken(dir)) go(dir)
       } else if (dir && now >= nextRepeat) {
         nextRepeat = now + REPEAT_EVERY
-        go(dir)
+        if (!taken(dir)) go(dir)
       }
-      if (pressed(BUTTON.a)) press()
-      if (pressed(BUTTON.b)) actions.back()
-      if (pressed(BUTTON.x)) actions.menu()
-      if (pressed(BUTTON.y)) actions.details()
-      if (pressed(BUTTON.view)) actions.search()
-      if (pressed(BUTTON.lb)) actions.section(-1)
-      if (pressed(BUTTON.rb)) actions.section(1)
-      if (pressed(BUTTON.stick)) actions.random()
-      if (pressed(BUTTON.start)) actions.toggleFullscreen()
+      if (pressed(BUTTON.a) && !taken('a')) press()
+      if (pressed(BUTTON.b) && !taken('b')) actions.back()
+      if (pressed(BUTTON.x) && !taken('x')) actions.menu()
+      if (pressed(BUTTON.y) && !taken('y')) actions.details()
+      if (pressed(BUTTON.view) && !taken('view')) actions.search()
+      if (pressed(BUTTON.lb) && !taken('lb')) actions.section(-1)
+      if (pressed(BUTTON.rb) && !taken('rb')) actions.section(1)
+      if (pressed(BUTTON.stick) && !taken('stick')) actions.random()
+      if (pressed(BUTTON.start) && !taken('start')) actions.toggleFullscreen()
     },
   }
 }

@@ -83,7 +83,24 @@ export interface Prefs {
   hiddenFields: Field[]
   /** How many games to beat in the year. */
   goal: number
+  tv: TvPrefs
 }
+
+/** Live TV: how to play and where the person was. */
+export interface TvPrefs {
+  /** Less buffer starts faster; more survives an unsteady connection. */
+  buffer: 'fast' | 'balanced' | 'stable'
+  /** How Xtream channels are asked for: `ts` starts faster than `m3u8`. */
+  format: 'ts' | 'm3u8'
+  volume: number
+  /** Opening TV goes back to the last channel. */
+  resume: boolean
+  last: string | null
+  /** Group on screen: `all`, `favorites`, `recent` or `source:group`. */
+  group: string
+}
+
+export const defaultTv: TvPrefs = { buffer: 'balanced', format: 'ts', volume: 100, resume: false, last: null, group: 'all' }
 
 export const defaultLook: Look = {
   theme: 'dark',
@@ -138,7 +155,7 @@ export function themeCss(css: string, file: (name: string) => string): string {
     )
 }
 
-export const defaultPrefs: Prefs = { told: '', setup: false, saver: 10, showHidden: false, views: [], look: defaultLook, profiles: [], view: 'grid', sort: 'name', sections: {}, order: [], hiddenSections: [], section: 'home', pins: [], hiddenFields: [], goal: 12 }
+export const defaultPrefs: Prefs = { told: '', setup: false, saver: 10, showHidden: false, views: [], look: defaultLook, profiles: [], view: 'grid', sort: 'name', sections: {}, order: [], hiddenSections: [], section: 'home', pins: [], hiddenFields: [], goal: 12, tv: defaultTv }
 
 /** Reads what was saved, filling in with the default whatever is missing or comes from an old version. */
 export function readPrefs(json: string | null): Prefs {
@@ -150,6 +167,7 @@ export function readPrefs(json: string | null): Prefs {
       // Whoever already used the launcher does not need the wizard.
       setup: saved.setup ?? json !== null,
       look: { ...defaultLook, ...saved.look },
+      tv: { ...defaultTv, ...saved.tv },
       profiles: (saved.profiles ?? []).map((p) => ({ name: p.name, look: { ...defaultLook, ...p.look } })),
     }
   } catch {

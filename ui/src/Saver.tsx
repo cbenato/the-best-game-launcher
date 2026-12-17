@@ -62,7 +62,7 @@ export default function Saver({ minutes, trailers, items }: { minutes: number; t
     let live = true
     const check = async () => {
       const games = now.current.filter((i) => i.kind !== 'app' && i.kind !== 'site')
-      const resting = () => performance.now() - lastInput() > minutes * 60_000 && document.hasFocus() && !now.current.some((i) => i.running)
+      const resting = () => performance.now() - lastInput() > minutes * 60_000 && document.hasFocus() && !now.current.some((i) => i.running) && !document.documentElement.classList.contains('watching')
       if (!resting()) return
       const found = await getShowcase(shuffle(games).slice(0, POOL)).catch(() => [])
       if (live && found.length > 0 && resting()) setSlides((old) => (old.length > 0 ? old : found))

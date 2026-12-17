@@ -45,6 +45,8 @@ jobs:
       - name: Test the app and build the installer and the portable version
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: ./release.ps1 -Test
       - name: Test the app
         if: runner.os == 'Linux'
