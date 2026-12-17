@@ -52,3 +52,4 @@ Thumbs.db
 CLAUDE.md
 demo.ps1
 scripts/seed-demo.mjs
+src-tauri/lib/

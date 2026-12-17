@@ -11,6 +11,7 @@ pub mod discover;
 pub mod emulators;
 pub mod epic;
 pub mod igdb;
+pub mod iptv;
 pub mod pack;
 pub mod wish;
 pub mod info;

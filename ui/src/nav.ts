@@ -394,6 +394,14 @@ function pressA(actions: Actions) {
   else activate()
 }
 
+export type PadInput = Direction | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'view' | 'start' | 'stick'
+let grabbed: ((input: PadInput) => boolean) | undefined
+/** A full-screen screen, like the TV player, takes the controller: returning true means it handled the input. */
+export function grabPad(handler?: (input: PadInput) => boolean) {
+  grabbed = handler
+}
+const taken = (input: PadInput) => grabbed?.(input) === true
+
 /** Reads one controller frame. Separate from the loop so it can be tested. */
 export function createPadReader(actions: Actions, go = move, press = () => pressA(actions)) {
   // Starts as "everything pressed": whoever was already holding a button must release it first.
@@ -442,20 +450,20 @@ export function createPadReader(actions: Actions, go = move, press = () => press
       if (dir !== held) {
         held = dir
         nextRepeat = now + REPEAT_DELAY
-        if (dir) go(dir)
+        if (dir && !taken(dir)) go(dir)
       } else if (dir && now >= nextRepeat) {
         nextRepeat = now + REPEAT_EVERY
-        go(dir)
+        if (!taken(dir)) go(dir)
       }
-      if (pressed(BUTTON.a)) press()
-      if (pressed(BUTTON.b)) actions.back()
-      if (pressed(BUTTON.x)) actions.menu()
-      if (pressed(BUTTON.y)) actions.details()
-      if (pressed(BUTTON.view)) actions.search()
-      if (pressed(BUTTON.lb)) actions.section(-1)
-      if (pressed(BUTTON.rb)) actions.section(1)
-      if (pressed(BUTTON.stick)) actions.random()
-      if (pressed(BUTTON.start)) actions.toggleFullscreen()
+      if (pressed(BUTTON.a) && !taken('a')) press()
+      if (pressed(BUTTON.b) && !taken('b')) actions.back()
+      if (pressed(BUTTON.x) && !taken('x')) actions.menu()
+      if (pressed(BUTTON.y) && !taken('y')) actions.details()
+      if (pressed(BUTTON.view) && !taken('view')) actions.search()
+      if (pressed(BUTTON.lb) && !taken('lb')) actions.section(-1)
+      if (pressed(BUTTON.rb) && !taken('rb')) actions.section(1)
+      if (pressed(BUTTON.stick) && !taken('stick')) actions.random()
+      if (pressed(BUTTON.start) && !taken('start')) actions.toggleFullscreen()
     },
   }
 }

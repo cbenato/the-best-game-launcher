@@ -6,8 +6,8 @@ import {
   type Collection, type Extension,
 } from './api'
 import { focusFirstCard, startNavigation, topDialog } from './nav'
-import { AUTO, isAuto, type Auto, droppedPrograms, groupItems, launchable, moveTo, orderSections, type Group, type Section } from './library'
-import { type SavedView, applyLook, themeCss, type Prefs, type Sort } from './prefs'
+import { AUTO, isAuto, isPage, type Auto, droppedPrograms, groupItems, launchable, moveTo, orderSections, type Group, type Section } from './library'
+import { type SavedView, applyLook, themeCss, type Prefs, type Sort, type TvPrefs } from './prefs'
 import { search } from './search'
 import Backdrop from './Backdrop'
 import BulkBar, { type BulkAction } from './BulkBar'
@@ -35,6 +35,7 @@ import Settings from './Settings'
 import Setup, { resumingSetup } from './Setup'
 import ShortcutForm from './ShortcutForm'
 import Stats from './Stats'
+import TvPage from './TvPage'
 import Wishes, { wishNews } from './Wishes'
 import Titlebar from './Titlebar'
 import { locale, t } from './i18n'
@@ -112,6 +113,7 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
   const [typing, setTyping] = useState<HTMLInputElement>()
 
   const changePrefs = (change: Partial<Prefs>) => setPrefs((p) => ({ ...p, ...change }))
+  const changeTv = useCallback((change: Partial<TvPrefs>) => setPrefs((p) => ({ ...p, tv: { ...p.tv, ...change } })), [])
   useEffect(() => {
     applyLook(prefs.look)
   }, [prefs.look])
@@ -384,7 +386,7 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
   }, [items])
 
   // If the section became empty (e.g. the last shortcut was deleted), goes back to All.
-  const available: Section[] = ['home', ...counts.keys(), 'stats']
+  const available: Section[] = ['home', ...counts.keys(), 'tv', 'stats']
   const order = orderSections(available, prefs.order, prefs.hiddenSections)
   const known = order.includes(wanted) ? wanted : loaded ? order[0] : wanted
   // Searching from Home looks everywhere.
@@ -417,7 +419,7 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
   const auto = isAuto(filter) ? filter : undefined
   const visible = search(query, auto ? AUTO[auto](inSection) : inSection.sort(ORDER[sort]))
 
-  const label = (s: Section) => (s === 'home' ? t('Home') : s === 'all' ? t('All') : s === 'stats' ? t('Stats') : SOURCE_LABEL[s])
+  const label = (s: Section) => (s === 'home' ? t('Home') : s === 'all' ? t('All') : s === 'stats' ? t('Stats') : s === 'tv' ? t('TV') : SOURCE_LABEL[s])
   const filters: [Filter, string][] = [
     ...FILTERS,
     // Only appear when they have something to show.
@@ -446,7 +448,7 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
 
   /** Any game from what is on screen, without repeating the last one. */
   const surprise = () => {
-    const pool = (section === 'home' || section === 'stats' ? items : visible).filter((i) => !i.missing && i.kind !== 'app' && i.kind !== 'site')
+    const pool = (isPage(section) ? items : visible).filter((i) => !i.missing && i.kind !== 'app' && i.kind !== 'site')
     const others = pool.filter((i) => i.id !== lastSurprise.current)
     const from = others.length > 0 ? others : pool
     const game = from[Math.floor(Math.random() * from.length)]
@@ -457,7 +459,7 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
   const toggleView = () => setSectionPrefs({ view: view === 'grid' ? 'focus' : 'grid' })
 
   const startSelecting = () => {
-    if (section === 'home' || section === 'stats') pick('all')
+    if (isPage(section)) pick('all')
     setSectionPrefs({ view: 'grid' })
     setSelected(new Set())
   }
@@ -615,7 +617,7 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
   const covered = everything.find((i) => i.id === covering)
   const marked = everything.find((i) => i.id === marking)
   const edited = everything.find((i) => i.id === editing)
-  const split = section !== 'home' && section !== 'stats' && view === 'focus' && visible.length > 0
+  const split = !isPage(section) && view === 'focus' && visible.length > 0
 
   type Tool = [IconName, string, () => void]
   /** Find and play, grow the library, and the launcher itself. */
@@ -670,7 +672,7 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
         </nav>
       )}
 
-      {section !== 'home' && section !== 'stats' && (
+      {!isPage(section) && (
         <nav className="chips bar" data-nav aria-label={t('Filters')}>
           {filters.map(([f, name]) => {
             const on = filter === f || (f === 'all' && typeof filter === 'number' && !collection)
@@ -709,7 +711,8 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
       {section === 'stats' && (
         <Stats items={library.filter((i) => !i.owned)} goal={prefs.goal} onGoal={(goal) => changePrefs({ goal })} onOpen={actions.open} onBack={goHome} onError={fail} />
       )}
-      {section !== 'home' && section !== 'stats' && !split && (
+      {section === 'tv' && <TvPage prefs={prefs.tv} query={query} onPrefs={changeTv} onError={fail} />}
+      {!isPage(section) && !split && (
         <main className={selected ? 'selecting' : undefined}>
           {(group === 'genre' || group === 'year') && items.some((i) => !i.genres && i.source !== 'manual') && (
             <p className="notice">{t('Genre and year come from each game’s info. ')}<button className="link" onClick={fetchAll}>{t('Get the missing ones')}</button></p>
