@@ -434,8 +434,13 @@ impl IptvDb {
 
     /// Channels watched, most recent first.
     pub fn history(&self) -> Result<Vec<String>, String> {
-        let mut st = self.conn.prepare("SELECT key FROM history ORDER BY at DESC").map_err(err)?;
-        let rows = st.query_map([], |r| r.get(0)).map_err(err)?;
+        Ok(self.watched_at()?.into_iter().map(|(key, _)| key).collect())
+    }
+
+    /// Channels watched and when, in seconds since 1970, most recent first.
+    pub fn watched_at(&self) -> Result<Vec<(String, i64)>, String> {
+        let mut st = self.conn.prepare("SELECT key, at FROM history ORDER BY at DESC").map_err(err)?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(err)?;
         rows.collect::<Result<_, _>>().map_err(err)
     }
 }
@@ -525,6 +530,7 @@ mod tests {
         db.set_favorite(&key, true).unwrap();
         db.watched(&key, 5).unwrap();
         assert_eq!(db.history().unwrap(), [key.clone()]);
+        assert_eq!(db.watched_at().unwrap(), [(key.clone(), 5)]);
         db.remove_source(id).unwrap();
         assert!(db.channels().unwrap().is_empty());
         assert!(db.history().unwrap().is_empty());

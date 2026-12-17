@@ -350,6 +350,8 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
 
   // After switching screens with the controller, focus goes to its first game.
   const [focusCard, setFocusCard] = useState(0)
+  /** Channel chosen on the home screen: TV opens playing it, and closing the player goes back home. */
+  const [watchFromHome, setWatchFromHome] = useState<string>()
   useEffect(() => {
     if (focusCard) focusFirstCard()
   }, [focusCard])
@@ -500,6 +502,7 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
     { name: t('Set up a console'), detail: t('Command'), run: () => setWizard(true) },
     { name: t('Find games on this PC'), detail: t('Command'), run: () => setSearching(true) },
     { name: t('Add shortcut'), detail: t('Command'), run: () => setShortcut(null) },
+    ...(prefs.hiddenApps.length > 0 ? [{ name: t('Show all streaming apps on the home screen'), detail: t('Command'), run: () => changePrefs({ hiddenApps: [] }) }] : []),
     { name: view === 'grid' ? t('Use Focus view') : t('Use grid view'), detail: t('Command'), run: toggleView },
     { name: tv ? t('Exit full screen') : t('Full screen'), detail: t('Command'), run: toggleFullscreen },
     ...prefs.profiles.map((p) => ({ name: t('Use the {0} look', p.name), detail: t('Appearance'), run: () => changePrefs({ look: p.look }) })),
@@ -544,6 +547,14 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
     },
     hide: () => {
       const { el, item } = focused()
+      const app = el?.dataset.app
+      if (app && !topDialog()) {
+        const next = el?.nextElementSibling ?? el?.previousElementSibling
+        if (next instanceof HTMLElement) next.focus()
+        changePrefs({ hiddenApps: [...prefs.hiddenApps, app] })
+        setNotice({ text: t('{0} left the home screen.', el?.querySelector('strong')?.textContent ?? ''), error: false, undo: () => changePrefs({ hiddenApps: prefs.hiddenApps }) })
+        return
+      }
       if (!item) return
       // Focus moves to the neighbor before the card disappears.
       const next = el?.nextElementSibling ?? el?.previousElementSibling
@@ -706,12 +717,36 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
       {errors.length > 0 && <p className="notice error" role="alert">{errors.join(' · ')}</p>}
       {notice.text && <p className={notice.error ? 'notice error' : 'notice'} role="status">{notice.text} {notice.undo && <button className="link" onClick={notice.undo}>{t('Undo')}</button>}</p>}
 
-      {section === 'home' && loaded && <Home items={items} collections={collections} actions={actions} />}
+      {section === 'home' && loaded && (
+        <Home
+          items={items}
+          collections={collections}
+          actions={actions}
+          hiddenApps={prefs.hiddenApps}
+          onWatch={(key) => {
+            setWatchFromHome(key)
+            pick('tv')
+          }}
+          onTv={() => pick('tv')}
+          onAddApp={() => setShortcut(null)}
+          onError={fail}
+        />
+      )}
       {split && <FocusView list={visible} {...library_} />}
       {section === 'stats' && (
         <Stats items={library.filter((i) => !i.owned)} goal={prefs.goal} onGoal={(goal) => changePrefs({ goal })} onOpen={actions.open} onBack={goHome} onError={fail} />
       )}
-      {section === 'tv' && <TvPage prefs={prefs.tv} query={query} onPrefs={changeTv} onError={fail} />}
+      {section === 'tv' && (
+        <TvPage
+          prefs={prefs.tv}
+          query={query}
+          start={watchFromHome}
+          onPrefs={changeTv}
+          onError={fail}
+          onStarted={() => setWatchFromHome(undefined)}
+          onDone={goHome}
+        />
+      )}
       {!isPage(section) && !split && (
         <main className={selected ? 'selecting' : undefined}>
           {(group === 'genre' || group === 'year') && items.some((i) => !i.genres && i.source !== 'manual') && (
