@@ -141,6 +141,8 @@ impl Buffer {
     /// (seconds to wait after the buffer runs out, seconds to read ahead, seconds to probe the stream)
     fn values(self) -> (&'static str, &'static str, &'static str) {
         match self {
+            // Without ffmpeg's `nobuffer`: it throws away what was read while probing, key frame included,
+            // and the picture then waits seconds for the next one.
             Buffer::Fast => ("0.5", "3", "0.3"),
             Buffer::Balanced => ("1", "8", "0.5"),
             Buffer::Stable => ("3", "30", "1"),
@@ -258,7 +260,6 @@ impl Player {
         p.set("cache-pause-wait", wait)?;
         p.set("demuxer-readahead-secs", ahead)?;
         p.set("demuxer-lavf-analyzeduration", probe)?;
-        p.set("demuxer-lavf-o", if buffer == Buffer::Fast { "fflags=+nobuffer" } else { "" })?;
         p.set("user-agent", user_agent.unwrap_or("Mozilla/5.0 (Windows NT 10.0; Win64; x64) VLC/3.0"))?;
         p.set("http-header-fields", &referrer.map(|r| format!("Referer: {r}")).unwrap_or_default())?;
         {
@@ -535,10 +536,10 @@ mod windows {
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, GetClientRect, SetWindowPos, ShowWindow, HWND_BOTTOM, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, WS_CHILD, WS_CLIPCHILDREN,
-        WS_CLIPSIBLINGS,
     };
 
     /// A black child window, at the bottom of the window's stack, below the web view.
+    /// Without WS_CLIPSIBLINGS: the web view covers it whole, and clipping would leave nothing to draw on.
     pub fn create(parent: isize) -> isize {
         const SS_BLACKRECT: u32 = 4;
         let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
@@ -548,7 +549,7 @@ mod windows {
                 0,
                 class.as_ptr(),
                 std::ptr::null(),
-                WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | SS_BLACKRECT,
+                WS_CHILD | WS_CLIPCHILDREN | SS_BLACKRECT,
                 0,
                 0,
                 16,
