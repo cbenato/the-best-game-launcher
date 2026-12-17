@@ -1,7 +1,6 @@
 // Rows of the home screen that are not games: live TV and the streaming apps.
 import { useEffect, useState } from 'react'
-import { getShortcut, siteIcon, streamingApps, type StreamingApp } from './api'
-import type { Item } from './data'
+import { streamingApps, type StreamingApp } from './api'
 import { clock, onNow, shown, tvChannels, tvNow, tvSources, type Channel, type Shows } from './tvApi'
 import { t } from './i18n'
 
@@ -45,43 +44,17 @@ export function tvRow(tv: HomeTv, limit = 15): Channel[] {
   return [...tv.watched.keys()].flatMap((k) => tv.channels.find((c) => c.key === k) ?? []).slice(0, limit)
 }
 
-/** Streaming services, with the site icons arriving as they are read. */
+/** Streaming services: their Windows app when installed, otherwise their site. */
 export function useStreaming(): StreamingApp[] {
   const [apps, setApps] = useState<StreamingApp[]>([])
   useEffect(() => {
     let alive = true
-    streamingApps()
-      .then((list) => {
-        if (!alive) return
-        setApps(list)
-        for (const app of list.filter((a) => !a.icon && a.site)) {
-          siteIcon(app.site).then((found) => alive && found && setApps((all) => all.map((a) => (a.id === app.id ? { ...a, ...found } : a))), () => undefined)
-        }
-      })
-      .catch(() => undefined)
+    streamingApps().then((list) => alive && setApps(list), () => undefined)
     return () => {
       alive = false
     }
   }, [])
   return apps
-}
-
-/** Icons of the person's own site shortcuts, which the library does not read from the internet. */
-export function useSiteIcons(items: Item[]): Record<string, { icon: string; color?: string }> {
-  const [icons, setIcons] = useState<Record<string, { icon: string; color?: string }>>({})
-  const missing = items.filter((i) => i.kind === 'site' && !i.icon && !i.cover).map((i) => i.id).join('\n')
-  useEffect(() => {
-    let alive = true
-    for (const id of missing.split('\n').filter(Boolean)) {
-      getShortcut(id)
-        .then((s) => siteIcon(s.target))
-        .then((found) => alive && found && setIcons((all) => ({ ...all, [id]: found })), () => undefined)
-    }
-    return () => {
-      alive = false
-    }
-  }, [missing])
-  return icons
 }
 
 /** A live channel: logo, name, what is on now and its progress. `tall` matches a game card. */
@@ -117,35 +90,29 @@ const GLYPHS = {
 }
 export type Glyph = keyof typeof GLYPHS
 
-/** A place to go: a launcher section, a streaming service, an app. The icon or drawing fills the tile; the name goes under it. */
-export function LaunchTile({ name, detail, icon, color, glyph, id, card, onOpen }: {
+/** Each service's tile color: a dark tone, so the name stands out. */
+const TINTS: Record<string, string> = {
+  netflix: '#2a1416', prime: '#12233a', hbomax: '#1e1438', disney: '#0f1d3d', youtube: '#2a1414', twitch: '#21163a',
+}
+
+/** A place to go: a launcher section, a streaming service, an app. The name is written on the tile itself. */
+export function LaunchTile({ name, detail, glyph, id, card, onOpen }: {
   name: string
   detail: string
-  icon?: string
-  /** Background of the tile: the icon's own, so the icon blends in. */
-  color?: string
   /** Drawing for the launcher's own sections. */
   glyph?: Glyph
-  /** Streaming service id, for hiding it with the controller. */
+  /** Streaming service id: picks its color, and lets the controller hide it. */
   id?: string
   /** Library item id: the item's menu, favorite and hide keys work on it. */
   card?: string
   onOpen: () => void
 }) {
-  const kind = glyph ? (glyph === 'add' ? 'launch add' : 'launch section') : color ? 'launch filled' : 'launch'
+  const kind = glyph === 'add' ? 'launch add' : glyph ? 'launch section' : 'launch'
   return (
-    <button className={`tile ${kind}`} data-app={id} data-card={card} onClick={onOpen} aria-label={`${name}, ${detail}`}>
-      <span className="launch-art" style={color ? { background: color } : undefined}>
-        {glyph ? (
-          <svg viewBox="0 0 24 24" aria-hidden="true">{GLYPHS[glyph]}</svg>
-        ) : icon ? (
-          <img src={icon} alt="" onLoad={(e) => e.currentTarget.classList.toggle('small', e.currentTarget.naturalWidth < 96)} />
-        ) : (
-          <b>{name.slice(0, 1)}</b>
-        )}
-      </span>
-      <span className="tile-text">
-        <strong>{name}</strong>
+    <button className={`tile ${kind}`} style={id && TINTS[id] ? { background: TINTS[id] } : undefined} data-app={id} data-card={card} onClick={onOpen} aria-label={`${name}, ${detail}`}>
+      {glyph && glyph !== 'add' && <svg className="launch-glyph" viewBox="0 0 24 24" aria-hidden="true">{GLYPHS[glyph]}</svg>}
+      <span className="launch-text">
+        <strong>{glyph === 'add' ? `+ ${name}` : name}</strong>
         <small>{detail}</small>
       </span>
     </button>

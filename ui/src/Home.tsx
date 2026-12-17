@@ -1,7 +1,7 @@
 import { startTransition, useRef, useState, type ReactNode, type WheelEventHandler } from 'react'
 import Button from './Button'
 import { openStreaming, type Collection } from './api'
-import { ChannelTile, LaunchTile, tvRow, useHomeTv, useSiteIcons, useStreaming } from './HomeRows'
+import { ChannelTile, LaunchTile, tvRow, useHomeTv, useStreaming } from './HomeRows'
 import Card, { playLabel, RunningBadge, Star, type ItemActions } from './Card'
 import { SOURCE_LABEL, STATUS_LABEL, type Item } from './data'
 import { ago, duration } from './format'
@@ -90,7 +90,6 @@ function Shelves({ items, collections, actions, hiddenApps, onWatch, onSection, 
   const tv = useHomeTv()
   const services = useStreaming().filter((a) => !hiddenApps.includes(a.id))
   const ownApps = items.filter((i) => i.source === 'manual' && (i.kind === 'app' || i.kind === 'site') && !i.hidden)
-  const siteIcons = useSiteIcons(ownApps)
   const games = items.filter((i) => !ownApps.includes(i))
   const recent = games.filter((i) => i.last).sort((a, b) => (b.last ?? 0) - (a.last ?? 0))
   const featured =
@@ -125,9 +124,9 @@ function Shelves({ items, collections, actions, hiddenApps, onWatch, onSection, 
           <LaunchTile glyph="games" name={t('Games')} detail={t('{0} in the library', games.filter((i) => i.source !== 'emulator').length)} onOpen={() => onSection('all')} />
           <LaunchTile glyph="tv" name={t('Live TV')} detail={tv.ready ? t('{0} channels', tv.channels.length) : t('Add your IPTV list')} onOpen={() => onSection('tv')} />
           {consoles.length > 0 && <LaunchTile glyph="consoles" name={t('Emulators')} detail={t('{0} consoles', consoles.length)} onOpen={() => onSection('emulator')} />}
-          {services.map((a) => <LaunchTile key={a.id} id={a.id} name={a.name} icon={a.icon} color={a.color} detail={a.app ? t('Windows app') : t('Site')} onOpen={() => open(a.id)} />)}
+          {services.map((a) => <LaunchTile key={a.id} id={a.id} name={a.name} detail={a.app ? t('Windows app') : t('Site')} onOpen={() => open(a.id)} />)}
           {ownApps.map((i) => (
-            <LaunchTile key={i.id} card={i.id} name={i.name} icon={i.icon ?? siteIcons[i.id]?.icon} color={siteIcons[i.id]?.color} detail={i.kind === 'site' ? t('Site') : t('App')} onOpen={() => actions.play(i)} />
+            <LaunchTile key={i.id} card={i.id} name={i.name} detail={i.kind === 'site' ? t('Site') : t('App')} onOpen={() => actions.play(i)} />
           ))}
           <LaunchTile glyph="add" name={t('Add app')} detail={t('A program or a site')} onOpen={onAddApp} />
         </>
