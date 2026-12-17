@@ -57,7 +57,7 @@ function groups(): Group[] {
   const modal = topDialog()
   const roots = modal ? [modal] : [...document.querySelectorAll('[data-nav]')]
   return roots
-    .map((root) => ({ root, items: [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.checkVisibility()) }))
+    .map((root) => ({ root, items: [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.checkVisibility({ visibilityProperty: true })) }))
     .filter((g) => g.items.length > 0)
 }
 

@@ -11,15 +11,25 @@ const BANNER = 5000
 /** Wait for the next digit of a channel number. */
 const DIGITS = 1500
 
-type Panel = 'none' | 'list' | 'info' | 'tracks'
+type Panel = 'none' | 'list' | 'groups' | 'info' | 'tracks'
+
+/** A group of channels as the player lists it. */
+export interface PlayerGroup {
+  id: string
+  name: string
+  channels: Channel[]
+}
 
 /**
  * Full-window player. The video is drawn by the core below the page; this screen only draws
  * what goes on top: channel banner, channel list, information and tracks.
  */
-export default function TvPlayer({ channels, start, shows, prefs, onPrefs, onFavorite, onClose, onError }: {
+export default function TvPlayer({ channels: opened, groups, group, start, shows, prefs, onPrefs, onFavorite, onClose, onError }: {
   /** Channels in the order on screen: up and down follow it. */
   channels: Channel[]
+  groups: PlayerGroup[]
+  /** Group the person was in when opening the player. */
+  group: string
   start: string
   shows: Shows
   prefs: TvPrefs
@@ -39,6 +49,14 @@ export default function TvPlayer({ channels, start, shows, prefs, onPrefs, onFav
   const [muted, setMuted] = useState(false)
   const [now, setNow] = useState(() => Date.now() / 1000)
   const volume = prefs.volume
+  // Group chosen while watching: from then on, up and down follow it.
+  const [chosen, setChosen] = useState<string>()
+  const channels = (chosen !== undefined && groups.find((g) => g.id === chosen)?.channels) || opened
+  // Group shown in the panel. Looking around does not change what up and down follow.
+  const [browsed, setBrowsed] = useState<string>()
+  const listed = (browsed !== undefined && groups.find((g) => g.id === browsed)?.channels) || channels
+  // Groups stay beside the channels once the person has gone back to them.
+  const [beside, setBeside] = useState(false)
   const channel = channels.find((c) => c.key === key)
   const index = channels.findIndex((c) => c.key === key)
 
@@ -134,6 +152,8 @@ export default function TvPlayer({ channels, start, shows, prefs, onPrefs, onFav
   const last = useCallback(() => previous.current && tune(previous.current), [tune])
   const open = useCallback(async (p: Panel) => {
     setPanel((old) => (old === p ? 'none' : p))
+    setBrowsed(undefined)
+    setBeside(false)
     if (p === 'info') setInfo(await getStreamInfo().catch(() => []))
     if (p === 'tracks') setTracks(await getTracks().catch(() => []))
   }, [])
@@ -153,15 +173,49 @@ export default function TvPlayer({ channels, start, shows, prefs, onPrefs, onFav
     })
   }, [])
   const back = useCallback(() => {
-    if (panel !== 'none') setPanel('none')
+    if (panel === 'list' && beside) setPanel('groups')
+    else if (panel !== 'none') setPanel('none')
     else onClose()
-  }, [panel, onClose])
+  }, [panel, beside, onClose])
+  const enter = useCallback(
+    (id: string) => {
+      if (!groups.find((g) => g.id === id)?.channels.length) return
+      setBrowsed(id)
+      setPanel('list')
+    },
+    [groups],
+  )
+  /** Left and right between groups and channels. Returns whether there was something to do. */
+  const sideways = useCallback(
+    (to: 'left' | 'right') => {
+      const el = document.activeElement as HTMLElement | null
+      if (panel === 'groups') {
+        if (to === 'right' && el?.dataset.group !== undefined) enter(el.dataset.group)
+        return true
+      }
+      // From the star, left goes to its channel first.
+      if (panel !== 'list' || to === 'right' || el?.matches('.tv-fav')) return false
+      setBrowsed((old) => old ?? chosen ?? group)
+      setBeside(true)
+      setPanel('groups')
+      return true
+    },
+    [panel, enter, chosen, group],
+  )
+  const watch = (c: Channel) => {
+    if (browsed !== undefined) {
+      setChosen(browsed)
+      onPrefs({ group: browsed })
+    }
+    tune(c.key)
+    setPanel('none')
+  }
 
   // Keyboard and controller belong to the player while it is open. With a panel open,
   // arrows and confirm move through the panel, like anywhere else in the launcher.
-  const handlers = useRef({ step, last, open, back, changeVolume, toggleMute, panel })
+  const handlers = useRef({ step, last, open, back, sideways, changeVolume, toggleMute, panel })
   useEffect(() => {
-    handlers.current = { step, last, open, back, changeVolume, toggleMute, panel }
+    handlers.current = { step, last, open, back, sideways, changeVolume, toggleMute, panel }
   })
   useEffect(() => {
     const keydown = (e: KeyboardEvent) => {
@@ -189,12 +243,15 @@ export default function TvPlayer({ channels, start, shows, prefs, onPrefs, onFav
             h.step(1)
             return true
           case 'ArrowLeft':
+            if (!free) return h.sideways('left')
+            h.open('list')
+            return true
           case 'Enter':
             if (!free) return false
             h.open('list')
             return true
           case 'ArrowRight':
-            if (!free) return false
+            if (!free) return h.sideways('right')
             h.open('info')
             return true
           case 'i':
@@ -259,12 +316,15 @@ export default function TvPlayer({ channels, start, shows, prefs, onPrefs, onFav
           h.step(1)
           return true
         case 'a':
-        case 'left':
           if (!free) return false
           h.open('list')
           return true
+        case 'left':
+          if (!free) return h.sideways('left')
+          h.open('list')
+          return true
         case 'right':
-          if (!free) return false
+          if (!free) return h.sideways('right')
           h.open('info')
           return true
         case 'x':
@@ -291,6 +351,13 @@ export default function TvPlayer({ channels, start, shows, prefs, onPrefs, onFav
   useEffect(() => {
     if (panel !== 'list') return
     const el = listRef.current?.querySelector<HTMLElement>('[aria-current="true"]') ?? listRef.current?.querySelector<HTMLElement>('button')
+    el?.scrollIntoView({ block: 'center' })
+    el?.focus()
+  }, [panel, browsed])
+  // Going back to the groups lands on the one whose channels were showing.
+  useEffect(() => {
+    if (panel !== 'groups') return
+    const el = document.querySelector<HTMLElement>('.tv-side-groups .on') ?? document.querySelector<HTMLElement>('.tv-side-groups button')
     el?.scrollIntoView({ block: 'center' })
     el?.focus()
   }, [panel])
@@ -363,10 +430,20 @@ export default function TvPlayer({ channels, start, shows, prefs, onPrefs, onFav
         </footer>
       )}
 
+      {(panel === 'groups' || (panel === 'list' && beside)) && (
+        <aside className="tv-side tv-side-groups" data-nav={panel === 'groups' ? '' : undefined} aria-label={t('Groups')}>
+          {groups.map((g) => (
+            <button key={g.id} data-group={g.id} className={browsed === g.id ? 'on' : ''} aria-pressed={browsed === g.id} onFocus={() => panel === 'groups' && setBrowsed(g.id)} onClick={() => enter(g.id)}>
+              <span>{g.name}</span><small>{g.channels.length}</small>
+            </button>
+          ))}
+        </aside>
+      )}
+
       {panel === 'list' && (
-        <aside className="tv-side" ref={listRef} data-nav aria-label={t('Channels')}>
-          {channels.map((c) => (
-            <ChannelRow key={c.key} channel={c} shows={shows[c.key]} now={now} current={c.key === key} onPlay={() => { tune(c.key); setPanel('none') }} onFavorite={() => onFavorite(c)} />
+        <aside className={beside ? 'tv-side tv-side-channels' : 'tv-side'} ref={listRef} data-nav aria-label={t('Channels')}>
+          {listed.map((c) => (
+            <ChannelRow key={c.key} channel={c} shows={shows[c.key]} now={now} current={c.key === key} onPlay={() => watch(c)} onFavorite={() => onFavorite(c)} />
           ))}
         </aside>
       )}

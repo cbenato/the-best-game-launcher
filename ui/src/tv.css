@@ -14,9 +14,10 @@
 .tv-group-head h2 { margin: 0; font-size: 1.15rem; }
 .tv-list { display: flex; flex-direction: column; gap: .3rem; }
 .tv-row-wrap { position: relative; }
-.tv-row { display: flex; align-items: stretch; border-radius: 10px; background: var(--panel); content-visibility: auto; contain-intrinsic-size: auto 4.4rem; }
+.tv-row { display: flex; align-items: stretch; border-radius: 10px; background: var(--panel); }
 .tv-row.hidden { opacity: .5; }
-.tv-row-main { flex: 1; display: grid; grid-template-columns: 2.5rem 4.5rem minmax(0, 1fr); align-items: center; gap: .75rem; min-width: 0; padding: .55rem .8rem; border-radius: 10px; text-align: left; }
+/* On the button itself, not the row: what is inside a skipped element has no size, and the arrows would miss it. */
+.tv-row-main { content-visibility: auto; contain-intrinsic-size: auto 4.4rem; flex: 1; display: grid; grid-template-columns: 2.5rem 4.5rem minmax(0, 1fr); align-items: center; gap: .75rem; min-width: 0; padding: .55rem .8rem; border-radius: 10px; text-align: left; }
 .tv-row-main:hover, .tv-row-main:focus-visible, .tv-row-main[aria-current] { background: var(--control); }
 .tv-number { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
 .tv-logo-box { display: grid; place-items: center; height: 2.6rem; border-radius: 6px; background: color-mix(in oklab, var(--bg) 70%, transparent); color: var(--muted); text-transform: uppercase; }
@@ -95,6 +96,10 @@
 .tv-side .tv-row { background: transparent; }
 .tv-side .tv-row-main[aria-current] { background: rgba(255, 255, 255, .14); }
 .tv-side .muted { color: rgba(255, 255, 255, .6); }
+.tv-side-groups { width: min(19rem, 26vw); }
+.tv-side-groups button { flex: none; display: flex; justify-content: space-between; gap: .5rem; padding: .55rem .75rem; border-radius: 8px; text-align: left; }
+.tv-side-groups button.on { background: rgba(255, 255, 255, .16); font-weight: 600; }
+.tv-side-channels { left: calc(2rem + min(19rem, 26vw)); }
 .tv-tracks { left: auto; right: 1.5rem; width: 22rem; }
 .tv-tracks h3 { margin: .6rem .4rem .2rem; font-size: .9rem; opacity: .7; }
 .tv-tracks button { padding: .55rem .75rem; border-radius: 8px; text-align: left; }

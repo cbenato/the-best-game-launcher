@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Button from './Button'
 import ChannelRow from './ChannelRow'
 import TvGuide from './TvGuide'
-import TvPlayer from './TvPlayer'
+import TvPlayer, { type PlayerGroup } from './TvPlayer'
 import TvSources from './TvSources'
 import { onTvProgress, refreshTv, setChannelFavorite, setChannelHidden, setGroupHidden, shown, tvChannels, tvNow, tvSearch, tvSources, type Channel, type Show, type Shows, type TvSource, clock } from './tvApi'
 import type { TvPrefs } from './prefs'
@@ -102,16 +102,29 @@ export default function TvPage({ prefs, query, onPrefs, onError }: { prefs: TvPr
   const many = (sources?.length ?? 0) > 1
   const sourceName = (id: number) => sources?.find((s) => s.id === id)?.name ?? ''
 
+  const inGroup = useCallback(
+    (group: string) => {
+      const pool = shown(channels, showHidden)
+      return group === 'favorites' ? pool.filter((c) => c.favorite)
+        : group === 'recent' ? history.flatMap((k) => pool.find((c) => c.key === k) ?? [])
+        : group === 'all' ? pool
+        : channels.filter((c) => `${c.source}:${c.group}` === group && (showHidden || !c.hidden))
+    },
+    [channels, history, showHidden],
+  )
   const visible = useMemo(() => {
-    const pool = shown(channels, showHidden)
-    const group = prefs.group
-    const list =
-      group === 'favorites' ? pool.filter((c) => c.favorite)
-      : group === 'recent' ? history.flatMap((k) => pool.find((c) => c.key === k) ?? [])
-      : group === 'all' ? pool
-      : channels.filter((c) => `${c.source}:${c.group}` === group && (showHidden || !c.hidden))
+    const list = inGroup(prefs.group)
     return query.trim() ? matches(query, list) : list
-  }, [channels, history, prefs.group, query, showHidden])
+  }, [inGroup, prefs.group, query])
+  // The same groups, for the player's panel.
+  const playerGroups = useMemo<PlayerGroup[]>(() => {
+    if (!watching) return []
+    const names: [string, string][] = [['all', t('All channels')], ['favorites', t('Favorites')], ['recent', t('Recent')]]
+    for (const [id, g] of groups) {
+      if (showHidden || !g.hidden) names.push([id, `${g.group || t('No group')}${many ? ` · ${sources?.find((s) => s.id === g.source)?.name ?? ''}` : ''}`])
+    }
+    return names.map(([id, name]) => ({ id, name, channels: inGroup(id) }))
+  }, [watching, groups, showHidden, many, sources, inGroup])
 
   const favorite = useCallback(
     async (c: Channel) => {
@@ -250,6 +263,8 @@ export default function TvPage({ prefs, query, onPrefs, onError }: { prefs: TvPr
       {watching && (
         <TvPlayer
           channels={visible.some((c) => c.key === watching) ? visible : shown(channels)}
+          groups={playerGroups}
+          group={prefs.group}
           start={watching}
           shows={shows}
           prefs={prefs}
