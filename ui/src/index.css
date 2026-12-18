@@ -460,6 +460,9 @@ video.saver-art { animation: saver-in 1s ease-out .2s both; }
 .tv .card { margin: -1rem; padding: 1rem; }
 .tv .card .cover { transform-origin: 50% 75%; }
 .tv .shelf { grid-template-columns: repeat(auto-fill, calc(var(--card) * .75)); padding-top: 1.1rem; }
+/* Continue: covers and channels in one line that slides sideways, as large as the covers of the other rows. */
+.shelf.strip.covers { grid-template-columns: none; grid-auto-columns: calc(var(--card) * .94); }
+.tv .shelf.strip.covers { grid-auto-columns: calc(var(--card) * .75); }
 .hints > span { display: inline-flex; align-items: center; gap: .5rem; }
 .hints { position: fixed; z-index: 2; inset: auto 0 0; display: flex; gap: 1.8rem; padding: .85rem 1.75rem; font-size: .85rem; color: var(--muted); white-space: nowrap; overflow: hidden; background: var(--bg); border-top: 1px solid var(--line); }
 

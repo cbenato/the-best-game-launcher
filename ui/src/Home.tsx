@@ -79,6 +79,8 @@ interface Shelf {
   wide?: boolean
   /** One line that slides sideways. */
   strip?: boolean
+  /** Covers in one line that slides sideways. */
+  row?: boolean
   count: number
   children: ReactNode
 }
@@ -137,6 +139,7 @@ function Shelves({ items, collections, actions, hiddenApps, onWatch, onSection, 
     },
     {
       name: t('Continue'),
+      row: true,
       count: resume.length,
       children: resume.map((r) =>
         'item' in r
@@ -164,10 +167,10 @@ function Shelves({ items, collections, actions, hiddenApps, onWatch, onSection, 
     <main className="home">
       <Featured item={shown} items={items} actions={actions} onWheel={(e) => rows.current?.scrollBy({ top: e.deltaY, behavior: 'smooth' })} />
       <div className="shelves" data-scroll ref={rows}>
-      {shelves.map(({ name, hint, wide, strip, count, children }, n) => count > 0 && (
+      {shelves.map(({ name, hint, wide, strip, row, count, children }, n) => count > 0 && (
         <section key={n} aria-label={name}>
           <h2>{name} <small>{hint ?? count}</small></h2>
-          <div className={strip ? 'shelf strip' : wide ? 'shelf wide' : 'shelf'} data-nav>{children}</div>
+          <div className={strip ? 'shelf strip' : row ? 'shelf strip covers' : wide ? 'shelf wide' : 'shelf'} data-nav>{children}</div>
         </section>
       ))}
       </div>
