@@ -23,6 +23,7 @@ pub mod riot;
 pub mod sgdb;
 pub mod shortcut;
 pub mod steam;
+pub mod streaming;
 pub mod trailer;
 pub mod vdf;
 pub mod xbox;

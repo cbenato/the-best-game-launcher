@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { inTauri } from './api'
 import Cover from './Cover'
@@ -9,10 +9,12 @@ interface Props {
   pinned: Item[]
   recent: Item[]
   onOpen: (item: Item) => void
+  /** On the home screen, the sections and tools take the place of the quick games: one bar instead of two. */
+  children?: ReactNode
 }
 
 /** Custom frame: pinned and recent games, drag area and window buttons. */
-export default function Titlebar({ pinned, recent, onOpen }: Props) {
+export default function Titlebar({ pinned, recent, onOpen, children }: Props) {
   const [max, setMax] = useState(false)
   useEffect(() => {
     if (!inTauri) return
@@ -28,13 +30,17 @@ export default function Titlebar({ pinned, recent, onOpen }: Props) {
     </button>
   )
   return (
-    <div className="titlebar" data-tauri-drag-region>
+    <div className={children ? 'titlebar joined' : 'titlebar'} data-tauri-drag-region>
       <span className="brand"><img src="/favicon.svg" alt="" />The Best Game Launcher</span>
-      <div className="quick" data-nav aria-label={t('Pinned and recent')} role="group">
-        {pinned.map(quick)}
-        {pinned.length > 0 && recent.length > 0 && <hr />}
-        {recent.map(quick)}
-      </div>
+      {children ? (
+        <header className="topbar joined-bar" data-nav>{children}</header>
+      ) : (
+        <div className="quick" data-nav aria-label={t('Pinned and recent')} role="group">
+          {pinned.map(quick)}
+          {pinned.length > 0 && recent.length > 0 && <hr />}
+          {recent.map(quick)}
+        </div>
+      )}
       <div className="drag" data-tauri-drag-region />
       {inTauri && (
         <div className="window">

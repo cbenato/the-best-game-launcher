@@ -527,3 +527,38 @@ export async function setFullscreen(on: boolean): Promise<void> {
 export async function launchItem(item: Item): Promise<void> {
   if (inTauri) await invoke('launch', { id: item.id })
 }
+
+/** Streaming service on the home screen: its Windows app when installed, otherwise its site. */
+export interface StreamingApp {
+  id: string
+  name: string
+  target: string
+  site: string
+  /** The Windows app is installed. */
+  app: boolean
+  icon?: string
+  /** The icon's own background color, when it has one. */
+  color?: string
+  /** Wide picture for the tile: the one the site shows when shared. */
+  art?: string
+}
+
+/** Outside the app, `?tv` also shows the services, without icons. */
+const DEMO_APPS: [string, string][] = [['netflix', 'Netflix'], ['prime', 'Prime Video'], ['hbomax', 'HBO Max'], ['disney', 'Disney+'], ['youtube', 'YouTube'], ['twitch', 'Twitch']]
+
+export async function streamingApps(): Promise<StreamingApp[]> {
+  if (!inTauri) return new URLSearchParams(window.location.search).has('tv') ? DEMO_APPS.map(([id, name]) => ({ id, name, target: '', site: '', app: false })) : []
+  const list = await invoke<(Omit<StreamingApp, 'icon' | 'color' | 'art'> & { icon?: string; color?: string | null; art: string | null })[]>('streaming_apps')
+  return list.map((a) => ({ ...a, icon: a.icon ? convertFileSrc(a.icon) : undefined, color: a.color ?? undefined, art: a.art ? convertFileSrc(a.art) : undefined }))
+}
+/** Reads a site's own icon once; then it comes from the cache. */
+export const siteIcon = async (site: string): Promise<{ icon: string; color?: string } | undefined> => {
+  const found = inTauri ? await invoke<{ icon: string; color: string | null } | null>('site_icon', { site }) : null
+  return found ? { icon: convertFileSrc(found.icon), color: found.color ?? undefined } : undefined
+}
+/** A service's wide picture, read from its site once; then it comes from the cache. */
+export const siteArt = async (id: string): Promise<string | undefined> => {
+  const path = inTauri ? await invoke<string | null>('site_art', { id }) : null
+  return path ? convertFileSrc(path) : undefined
+}
+export const openStreaming = (id: string) => invoke<void>('open_streaming', { id })

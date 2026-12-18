@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Button from './Button'
 import ChannelRow from './ChannelRow'
 import TvGuide from './TvGuide'
@@ -14,7 +14,17 @@ import './tv.css'
 const TICK = 60_000
 
 /** Live TV: groups on the left, channels with what is on now, the guide, and the player. */
-export default function TvPage({ prefs, query, onPrefs, onError }: { prefs: TvPrefs; query: string; onPrefs: (change: Partial<TvPrefs>) => void; onError: (e: unknown) => void }) {
+export default function TvPage({ prefs, query, start, onPrefs, onError, onStarted, onDone }: {
+  prefs: TvPrefs
+  query: string
+  /** Channel to open right away, chosen on the home screen. Closing its player calls `onDone`. */
+  start?: string
+  onPrefs: (change: Partial<TvPrefs>) => void
+  onError: (e: unknown) => void
+  onStarted?: () => void
+  onDone?: () => void
+}) {
+  const fromHome = useRef(false)
   const [sources, setSources] = useState<TvSource[]>()
   const [channels, setChannels] = useState<Channel[]>([])
   const [shows, setShows] = useState<Shows>({})
@@ -58,7 +68,11 @@ export default function TvPage({ prefs, query, onPrefs, onError }: { prefs: TvPr
   useEffect(() => {
     load()
       .then(({ list, data }) => {
-        if (prefs.resume && prefs.last && data.channels.some((c) => c.key === prefs.last)) setWatching(prefs.last)
+        if (start && data.channels.some((c) => c.key === start)) {
+          fromHome.current = true
+          setWatching(start)
+          onStarted?.()
+        } else if (prefs.resume && prefs.last && data.channels.some((c) => c.key === prefs.last)) setWatching(prefs.last)
         if (list.length > 0) refresh(null, true)
       })
       .catch(onError)
@@ -157,8 +171,12 @@ export default function TvPage({ prefs, query, onPrefs, onError }: { prefs: TvPr
   const watch = (key: string) => setWatching(key)
   const closePlayer = useCallback(() => {
     setWatching(undefined)
+    if (fromHome.current && onDone) {
+      fromHome.current = false
+      return onDone()
+    }
     load().catch(() => undefined)
-  }, [load])
+  }, [load, onDone])
 
   if (sources === undefined) return <main className="tv-page" />
   const group = groups.find(([id]) => id === prefs.group)?.[1]

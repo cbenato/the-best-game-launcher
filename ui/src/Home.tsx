@@ -1,6 +1,7 @@
-import { startTransition, useRef, useState, type WheelEventHandler } from 'react'
+import { startTransition, useRef, useState, type ReactNode, type WheelEventHandler } from 'react'
 import Button from './Button'
-import type { Collection } from './api'
+import { openStreaming, type Collection } from './api'
+import { ChannelTile, LaunchTile, tvRow, useArt, useHomeTv, useStreaming } from './HomeRows'
 import Card, { playLabel, RunningBadge, Star, type ItemActions } from './Card'
 import { SOURCE_LABEL, STATUS_LABEL, type Item } from './data'
 import { ago, duration } from './format'
@@ -56,6 +57,14 @@ interface Props {
   items: Item[]
   collections: Collection[]
   actions: ItemActions
+  /** Streaming services the person took off the home screen. */
+  hiddenApps: string[]
+  /** Plays a live channel in full screen. */
+  onWatch: (key: string) => void
+  /** Opens a section of the launcher: every game, live TV or the emulators. */
+  onSection: (section: 'all' | 'tv' | 'emulator') => void
+  onAddApp: () => void
+  onError: (e: unknown) => void
 }
 
 export default function Home(props: Props) {
@@ -63,34 +72,105 @@ export default function Home(props: Props) {
   return <Shelves {...props} />
 }
 
-/** Console-style home: one featured game, always in view, and shelves that scroll below it. */
-function Shelves({ items, collections, actions }: Props) {
+interface Shelf {
+  name: string
+  hint?: string
+  /** Wide tiles (TV and apps) instead of covers. */
+  wide?: boolean
+  /** One line that slides sideways. */
+  strip?: boolean
+  /** Covers in one line that slides sideways. */
+  row?: boolean
+  count: number
+  children: ReactNode
+}
+
+/** TV-style home: one featured game, always in view, and rows of games, channels and apps that scroll below it. */
+function Shelves({ items, collections, actions, hiddenApps, onWatch, onSection, onAddApp, onError }: Props) {
   const rows = useRef<HTMLDivElement>(null)
   const [picked, setPicked] = useState<{ id: string; near: Item[] }>()
-  const recent = items.filter((i) => i.last).sort((a, b) => (b.last ?? 0) - (a.last ?? 0))
+  const tv = useHomeTv()
+  const services = useStreaming().filter((a) => !hiddenApps.includes(a.id))
+  const ownApps = items.filter((i) => i.source === 'manual' && (i.kind === 'app' || i.kind === 'site') && !i.hidden)
+  const games = items.filter((i) => !ownApps.includes(i))
+  const recent = games.filter((i) => i.last).sort((a, b) => (b.last ?? 0) - (a.last ?? 0))
   const featured =
     items.find((i) => i.id === picked?.id) ?? recent[0] ?? items.find((i) => i.favorite) ?? items.find((i) => i.cover) ?? items[0]
   const shown = useReady(featured, picked?.near)
-  const sources = [...new Set(items.map((i) => i.source))]
-  const most = AUTO.most(items)
-  const shelves = [
-    { name: t('Continue playing'), list: recent },
-    { name: t('Favorites'), list: items.filter((i) => i.favorite) },
-    { name: t('Recently added'), list: AUTO.new(items) },
-    { name: t('Most played'), list: most.length > 3 ? most : [] },
-    ...collections.map((c) => ({ name: c.name, list: items.filter((i) => c.items.includes(i.id)) })),
-    ...sources.map((s) => ({ name: SOURCE_LABEL[s], list: items.filter((i) => i.source === s) })),
+  const sources = [...new Set(games.map((i) => i.source))].filter((s) => s !== 'emulator')
+  const consoles = [...new Set(games.flatMap((i) => (i.source === 'emulator' && i.console ? [i.console] : [])))].sort()
+  const most = AUTO.most(games)
+  const byUse = [...recent, ...most, ...games.filter((i) => i.favorite), ...games]
+  const gamesArt = useArt(byUse.filter((i) => i.source !== 'emulator'))
+  const consoleCovers = byUse.filter((i) => i.source === 'emulator' && i.cover).flatMap((i) => i.cover ?? []).filter((c, n, all) => all.indexOf(c) === n).slice(0, 3)
+  const pick = (list: Item[], at: number) => startTransition(() => setPicked({ id: list[at].id, near: around(list, at) }))
+  const cards = (list: Item[]) => list.map((i, at) => <Card key={i.id} item={i} actions={actions} onFocus={() => pick(list, at)} />)
+
+  // Games and channels in one row, by when they were last used.
+  const watched = [...tv.watched].flatMap(([key, at]) => {
+    const channel = tv.channels.find((c) => c.key === key)
+    return channel ? [{ at, channel }] : []
+  })
+  const resume = [
+    ...recent.map((item) => ({ at: item.last ?? 0, item })),
+    ...(tv.ready ? watched.slice(0, 6) : []),
+  ].sort((a, b) => b.at - a.at)
+  const channels = tv.ready ? tvRow(tv) : []
+  const open = (id: string) => openStreaming(id).catch(onError)
+
+  const shelves: Shelf[] = [
+    {
+      name: t('Apps and sections'),
+      hint: '',
+      strip: true,
+      count: 1,
+      children: (
+        <>
+          <LaunchTile glyph="games" art={gamesArt} name={t('Games')} detail={t('{0} in the library', games.filter((i) => i.source !== 'emulator').length)} onOpen={() => onSection('all')} />
+          <LaunchTile glyph="tv" name={t('Live TV')} detail={tv.ready ? t('{0} channels', tv.channels.length) : t('Add your IPTV list')} onOpen={() => onSection('tv')} />
+          {consoles.length > 0 && <LaunchTile glyph="consoles" covers={consoleCovers} name={t('Emulators')} detail={t('{0} consoles', consoles.length)} onOpen={() => onSection('emulator')} />}
+          {services.map((a) => <LaunchTile key={a.id} id={a.id} art={a.art} logo={a.icon} name={a.name} detail={a.app ? t('Windows app') : t('Site')} onOpen={() => open(a.id)} />)}
+          {ownApps.map((i) => (
+            <LaunchTile key={i.id} card={i.id} name={i.name} detail={i.kind === 'site' ? t('Site') : t('App')} onOpen={() => actions.play(i)} />
+          ))}
+          <LaunchTile glyph="add" name={t('Add app')} detail={t('A program or a site')} onOpen={onAddApp} />
+        </>
+      ),
+    },
+    {
+      name: t('Continue'),
+      row: true,
+      count: resume.length,
+      children: resume.map((r) =>
+        'item' in r
+          ? <Card key={r.item.id} item={r.item} actions={actions} onFocus={() => pick(recent, recent.indexOf(r.item))} />
+          : <ChannelTile key={r.channel.key} tall channel={r.channel} shows={tv.shows} now={tv.now} onPlay={() => onWatch(r.channel.key)} />,
+      ),
+    },
+    {
+      name: t('Live TV'),
+      hint: channels.some((c) => c.favorite) ? t('Favorite channels') : t('Watched recently'),
+      wide: true,
+      count: channels.length,
+      children: channels.map((c) => <ChannelTile key={c.key} channel={c} shows={tv.shows} now={tv.now} onPlay={() => onWatch(c.key)} />),
+    },
+    ...([
+      [t('Favorites'), games.filter((i) => i.favorite)],
+      [t('Recently added'), AUTO.new(games)],
+      [t('Most played'), most.length > 3 ? most : []],
+      ...collections.map((c) => [c.name, games.filter((i) => c.items.includes(i.id))]),
+      ...sources.map((s) => [SOURCE_LABEL[s], games.filter((i) => i.source === s)]),
+      ...consoles.map((c) => [c, games.filter((i) => i.source === 'emulator' && i.console === c)]),
+    ] as [string, Item[]][]).map(([name, list]) => ({ name, count: list.length, children: cards(list) })),
   ]
   return (
     <main className="home">
       <Featured item={shown} items={items} actions={actions} onWheel={(e) => rows.current?.scrollBy({ top: e.deltaY, behavior: 'smooth' })} />
       <div className="shelves" data-scroll ref={rows}>
-      {shelves.map(({ name, list }, n) => list.length > 0 && (
+      {shelves.map(({ name, hint, wide, strip, row, count, children }, n) => count > 0 && (
         <section key={n} aria-label={name}>
-          <h2>{name} <small>{list.length}</small></h2>
-          <div className="shelf" data-nav>
-            {list.map((i, at) => <Card key={i.id} item={i} actions={actions} onFocus={() => startTransition(() => setPicked({ id: i.id, near: around(list, at) }))} />)}
-          </div>
+          <h2>{name} <small>{hint ?? count}</small></h2>
+          <div className={strip ? 'shelf strip' : row ? 'shelf strip covers' : wide ? 'shelf wide' : 'shelf'} data-nav>{children}</div>
         </section>
       ))}
       </div>
