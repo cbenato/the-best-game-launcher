@@ -1,7 +1,8 @@
 import Button, { Choices } from './Button'
 import UpdateSettings from './UpdateSettings'
 import { useEffect, useState } from 'react'
-import { exportBackup, getSystem, importBackup, setSystem, type System } from './api'
+import { exportBackup, getSystem, importBackup, onWindows, setSystem, type System } from './api'
+import { musicConnect, musicDisconnect } from './overlayApi'
 import { language, setLanguage, t, type Language } from './i18n'
 
 const ON_LAUNCH: [System['on_launch'], string][] = [
@@ -10,7 +11,6 @@ const ON_LAUNCH: [System['on_launch'], string][] = [
   ['tray', t('Go to the tray')],
 ]
 const LANGUAGES: [Language, string][] = [['en', 'English'], ['pt-BR', 'Português']]
-const WINDOWS = navigator.userAgent.includes('Windows')
 const MODIFIERS = ['Control', 'Alt', 'Shift', 'Meta']
 
 /** Pressed keys, in the core's format, or `undefined` while the combination is incomplete. */
@@ -62,7 +62,7 @@ export default function SystemSettings() {
       fail(e)
     }
   }
-  const check = (key: 'tray' | 'autostart' | 'home_button' | 'auto_saves', label: string) => (
+  const check = (key: 'tray' | 'autostart' | 'home_button' | 'home_key' | 'overlay' | 'auto_saves', label: string) => (
     <label className="check">
       <input type="checkbox" checked={system[key]} onChange={(e) => save({ [key]: e.target.checked })} />
       {label}
@@ -118,7 +118,19 @@ export default function SystemSettings() {
           {system.hotkey && !recording && <Button variant="subtle" onClick={() => save({ hotkey: null })}>{t('Turn off')}</Button>}
         </div>
       </div>
-      {WINDOWS && check('home_button', t('The PS button on the controller brings up the launcher, ahead of Steam and others'))}
+      {onWindows && (
+        <>
+          <h3>{t('Home button on the controller')}</h3>
+          {check('home_button', t('The PS button brings up the launcher, ahead of Steam and others'))}
+          {check('home_key', t('Windows + 1 on the keyboard does the same'))}
+          {(system.home_button || system.home_key) && check('overlay', t('With a game open, show the options over it first'))}
+          <p>{t('Connect your YouTube Music account to choose recent playlists without leaving the game. The sign-in stays in a window of its own on this PC.')}</p>
+          <div className="actions">
+            <Button icon="link" onClick={() => musicConnect().catch(fail)}>{t('Connect YouTube Music')}</Button>
+            <Button variant="subtle" onClick={() => musicDisconnect().then(() => setMessage(t('YouTube Music was disconnected.')), fail)}>{t('Disconnect')}</Button>
+          </div>
+        </>
+      )}
       <h3>{t('Saves')}</h3>
       {check('auto_saves', t('If Ludusavi is installed, back up saves when a game closes'))}
       <UpdateSettings />

@@ -62,6 +62,9 @@ export interface Collection {
 }
 
 export const inTauri = '__TAURI_INTERNALS__' in window
+/** The in-game overlay is another window with the same files. In the browser, `?overlay` shows it. */
+export const isOverlay = inTauri ? getCurrentWindow().label === 'overlay' : new URLSearchParams(window.location.search).has('overlay')
+export const onWindows = navigator.userAgent.includes('Windows')
 
 const hue = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)
 
@@ -262,12 +265,16 @@ export interface System {
   hotkey: string | null
   /** The controller's Home button brings up the launcher. Only on Windows. */
   home_button: boolean
+  /** Windows+1 does the same. */
+  home_key: boolean
+  /** Over a game, they open the overlay first. */
+  overlay: boolean
   auto_saves: boolean
   language: Language | null
   autostart: boolean
 }
 export const getSystem = async (): Promise<System> =>
-  inTauri ? invoke('get_system') : { tray: false, on_launch: 'keep', windowed: false, hotkey: null, home_button: true, auto_saves: false, language: null, autostart: false }
+  inTauri ? invoke('get_system') : { tray: false, on_launch: 'keep', windowed: false, hotkey: null, home_button: true, home_key: true, overlay: true, auto_saves: false, language: null, autostart: false }
 export const setSystem = (view: System) => invoke<void>('set_system', { view })
 /** Path of the saved backup, or `null` if the person canceled. */
 export const exportBackup = () => invoke<string | null>('export_backup')
@@ -347,6 +354,14 @@ export type LaunchStep = 'before' | 'opening' | 'waiting' | 'running' | 'done'
 export const cancelLaunch = (id: string) => invoke<void>('cancel_launch', { id })
 /** Closes the game by force, in whichever of its copies is open. */
 export const closeGame = (item: Item) => invoke<void>('close_game', { ids: [item, ...(item.copies ?? [])].map((i) => i.id) })
+/** Goes back to the game, in whichever of these copies is open. */
+export const resumeGame = (ids: string[]) => invoke<void>('resume_game', { ids })
+/** The overlay asks for a game's page. */
+export function onOpenPage(run: (id: string) => void): () => void {
+  if (!inTauri) return () => {}
+  const off = listen<string>('open-page', (e) => run(e.payload))
+  return () => void off.then((f) => f())
+}
 export function onLaunchStep(run: (id: string, step: LaunchStep) => void): () => void {
   if (!inTauri) return () => {}
   const off = listen<[string, LaunchStep]>('launch', (e) => run(...e.payload))

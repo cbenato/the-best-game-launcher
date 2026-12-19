@@ -1,21 +1,29 @@
-//! The controller's Home button (PS) brings up the launcher, even with a game or another launcher in front.
+//! The controller's Home button (PS). Over a game, it opens the overlay and, pressed again, the launcher;
+//! without a game, it brings up the launcher, even with another launcher in front. Windows+1 does the same.
 //!
 //! Steam and others react to the same button, and no program can keep it from them. So the launcher
 //! reads the controller by itself and, for a moment after the press, takes the front back from whoever gets it.
 
-use crate::system;
+use crate::{overlay, system};
 use std::collections::HashMap;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
-use windows_sys::Win32::Foundation::{HANDLE, HWND};
+use windows_sys::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, VK_1, VK_CONTROL, VK_LBUTTON, VK_LWIN,
+    VK_RWIN, VK_SHIFT, VK_TAB,
+};
 use windows_sys::Win32::UI::Input::{
     GetRawInputData, GetRawInputDeviceInfoW, RegisterRawInputDevices, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RIDEV_DEVNOTIFY,
     RIDEV_INPUTSINK, RIDI_DEVICEINFO, RID_DEVICE_INFO, RID_INPUT, RIM_TYPEHID,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowLongPtrW, GetWindowThreadProcessId, SetForegroundWindow,
-    ShowWindowAsync, GWL_EXSTYLE, HWND_MESSAGE, MSG, SW_SHOWMINNOACTIVE, WM_INPUT, WM_INPUT_DEVICE_CHANGE, WS_EX_TOPMOST,
+    CallNextHookEx, CreateWindowExW, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowLongPtrW, GetWindowThreadProcessId,
+    SetForegroundWindow, SetWindowsHookExW, ShowWindowAsync, GWL_EXSTYLE, HC_ACTION, HWND_MESSAGE, KBDLLHOOKSTRUCT, LLKHF_ALTDOWN, MSG,
+    SW_SHOWMINNOACTIVE, WH_KEYBOARD_LL, WM_INPUT, WM_INPUT_DEVICE_CHANGE, WM_KEYDOWN, WM_SYSKEYDOWN, WS_EX_TOPMOST,
 };
 
 /// How long the launcher holds the front after the button. Big Picture takes a while to appear.
@@ -42,86 +50,236 @@ fn ps_down(product: u32, report: &[u8]) -> Option<bool> {
     Some(report.get(at)? & 1 != 0)
 }
 
-/// Until when the launcher holds the front. With a value, the thread that watches it is running.
-static HELD: Mutex<Option<Instant>> = Mutex::new(None);
+/// Battery of the last controller heard: percentage and whether it is charging.
+static BATTERY: Mutex<Option<(u8, bool)>> = Mutex::new(None);
 
-fn held() -> MutexGuard<'static, Option<Instant>> {
+/// Battery in a full DualSense report; the others do not tell.
+fn read_battery(product: u32, report: &[u8]) -> Option<(u8, bool)> {
+    let at = match (report.first()?, DUALSENSE.contains(&product)) {
+        (0x01, true) if report.len() == 64 => 53,
+        (0x31, true) if report.get(1)? & 1 != 0 => 54,
+        _ => return None,
+    };
+    let state = *report.get(at)?;
+    Some((((state & 0xf) * 10 + 5).min(100), matches!(state >> 4, 1 | 2)))
+}
+
+pub fn battery() -> Option<(u8, bool)> {
+    *BATTERY.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+struct Hold {
+    until: Instant,
+    /// The window to keep in front.
+    window: &'static str,
+}
+
+/// With a value, the thread that watches the front is running.
+static HELD: Mutex<Option<Hold>> = Mutex::new(None);
+
+fn held() -> MutexGuard<'static, Option<Hold>> {
     HELD.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Something was opened from the launcher: the front belongs to it.
 pub fn release() {
-    if let Some(until) = held().as_mut() {
-        *until = Instant::now();
+    if let Some(hold) = held().as_mut() {
+        hold.until = Instant::now();
     }
 }
 
-fn pid_of(window: HWND) -> u32 {
+/// The front is being held for one of our windows.
+pub fn holding() -> bool {
+    held().as_ref().is_some_and(|h| h.until > Instant::now())
+}
+
+/// Program in front. Zero for a moment, when the front goes from one window to another.
+fn front_pid() -> u32 {
     let mut pid = 0;
     // SAFETY: the number lives until the end of the call; an invalid window leaves it at zero.
-    unsafe { GetWindowThreadProcessId(window, &mut pid) };
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut pid) };
     pid
 }
 
+/// Whether one of our windows is in front.
 fn in_front() -> bool {
-    // SAFETY: the function takes nothing.
-    pid_of(unsafe { GetForegroundWindow() }) == std::process::id()
+    front_pid() == std::process::id()
 }
 
-fn bring(app: &AppHandle) {
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE};
-    let Some(window) = app.get_webview_window("main") else { return };
+/// Whether another program is in front.
+pub fn elsewhere() -> bool {
+    !matches!(front_pid(), 0) && !in_front()
+}
+
+/// Puts any window in front of the others.
+pub fn to_front(window: HWND) {
+    // SAFETY: the zeroed input is a mouse that did not move, and it lives until the end of the call.
+    unsafe {
+        // Windows only lets the program that got the last input come to the front.
+        let input = INPUT { r#type: INPUT_MOUSE, ..std::mem::zeroed() };
+        SendInput(1, &input, std::mem::size_of::<INPUT>() as i32);
+        SetForegroundWindow(window);
+    }
+}
+
+fn bring(app: &AppHandle, label: &str) {
+    let Some(window) = app.get_webview_window(label) else { return };
     window.show().ok();
     window.unminimize().ok();
     if let Ok(hwnd) = window.hwnd() {
-        // SAFETY: the zeroed input is a mouse that did not move, and it lives until the end of the call.
+        // SAFETY: the functions only take the window; one that closed in the meantime is ignored.
         unsafe {
             // A window that stays above all the others would cover the launcher even without the focus.
             let front = GetForegroundWindow();
-            if !in_front() && GetWindowLongPtrW(front, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0 {
+            if label == "main" && !in_front() && GetWindowLongPtrW(front, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0 {
                 ShowWindowAsync(front, SW_SHOWMINNOACTIVE);
             }
-            // Windows only lets the program that got the last input come to the front.
-            let input = INPUT { r#type: INPUT_MOUSE, ..std::mem::zeroed() };
-            SendInput(1, &input, std::mem::size_of::<INPUT>() as i32);
-            SetForegroundWindow(hwnd.0 as HWND);
         }
+        to_front(hwnd.0 as HWND);
     }
     window.set_focus().ok();
 }
 
-/// Brings up the launcher and keeps it in front for a moment.
-fn hold(app: &AppHandle) {
-    let watching = held().replace(Instant::now() + HOLD).is_some();
+/// Whether the window is in front. For the launcher, its dialogs also count.
+fn is_up(app: &AppHandle, label: &str) -> bool {
+    let window = app.get_webview_window(label).and_then(|w| w.hwnd().ok()).map(|h| h.0 as HWND);
+    // SAFETY: the function takes nothing.
+    window == Some(unsafe { GetForegroundWindow() }) || (label == "main" && in_front() && !overlay::shown())
+}
+
+/// Brings up one of our windows and keeps it in front for a moment.
+pub fn hold(app: &AppHandle, window: &'static str) {
+    let watching = held().replace(Hold { until: Instant::now() + HOLD, window }).is_some();
+    bring(app, window);
     if watching {
         return;
     }
     let app = app.clone();
-    std::thread::spawn(move || {
-        bring(&app);
-        loop {
-            std::thread::sleep(CHECK);
-            let mut until = held();
-            if until.is_none_or(|t| Instant::now() >= t) {
-                *until = None;
-                return;
-            }
-            drop(until);
-            if !in_front() {
-                bring(&app);
-            }
+    SWITCHING.store(false, Ordering::SeqCst);
+    std::thread::spawn(move || loop {
+        std::thread::sleep(CHECK);
+        // The person chose another window: it is theirs, not of a launcher that barged in.
+        if SWITCHING.swap(false, Ordering::SeqCst) || (!in_front() && is_down(VK_LBUTTON)) {
+            *held() = None;
+            overlay::hide(&app);
+            return;
+        }
+        let mut hold = held();
+        let Some(window) = hold.as_ref().filter(|h| Instant::now() < h.until).map(|h| h.window) else {
+            *hold = None;
+            return;
+        };
+        drop(hold);
+        if !is_up(&app, window) {
+            bring(&app, window);
         }
     });
+}
+
+/// Alt+Tab or Windows+Tab was pressed.
+static SWITCHING: AtomicBool = AtomicBool::new(false);
+/// Windows+1 is ours.
+static SHORTCUT: AtomicBool = AtomicBool::new(false);
+static APP: OnceLock<AppHandle> = OnceLock::new();
+
+pub fn set_shortcut(on: bool) {
+    SHORTCUT.store(on, Ordering::SeqCst);
+}
+
+fn is_down(key: u16) -> bool {
+    // SAFETY: the function only takes the key.
+    unsafe { GetAsyncKeyState(i32::from(key)) < 0 }
+}
+
+/// Sees the keys before the taskbar, which owns Windows+1 and does not give it to a common shortcut.
+/// It only looks for these combinations: nothing is stored, and every other key goes on.
+unsafe extern "system" fn on_key(code: i32, event: WPARAM, data: LPARAM) -> LRESULT {
+    /// The 1 that was taken, until it is released.
+    static TAKEN: AtomicBool = AtomicBool::new(false);
+    if code == HC_ACTION as i32 {
+        // SAFETY: with this code, Windows passes a valid structure.
+        let key = unsafe { &*(data as *const KBDLLHOOKSTRUCT) };
+        let down = matches!(event as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+        let windows = is_down(VK_LWIN) || is_down(VK_RWIN);
+        let alt = key.flags & LLKHF_ALTDOWN != 0;
+        if key.vkCode == u32::from(VK_TAB) && down && (alt || windows) {
+            SWITCHING.store(true, Ordering::SeqCst);
+        }
+        // A new combination. The release of the last 1 may have gone by unseen.
+        if matches!(key.vkCode as u16, VK_LWIN | VK_RWIN) && down && !windows {
+            TAKEN.store(false, Ordering::SeqCst);
+        }
+        if key.vkCode == u32::from(VK_1) {
+            let others = alt || is_down(VK_CONTROL) || is_down(VK_SHIFT);
+            if down && windows && !others && SHORTCUT.load(Ordering::SeqCst) {
+                if !TAKEN.swap(true, Ordering::SeqCst) {
+                    // Without another key, releasing Windows would open the Start menu.
+                    unused_key();
+                    if let Some(app) = APP.get() {
+                        std::thread::spawn(move || press(app));
+                    }
+                }
+                return 1;
+            }
+            if !down && TAKEN.swap(false, Ordering::SeqCst) {
+                return 1;
+            }
+        }
+    }
+    // SAFETY: passes on what it received.
+    unsafe { CallNextHookEx(std::ptr::null_mut(), code, event, data) }
+}
+
+/// Presses a key that does not exist on any keyboard.
+fn unused_key() {
+    const UNUSED: u16 = 0xe8;
+    let key = |flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: UNUSED, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+    let keys = [key(0), key(KEYEVENTF_KEYUP)];
+    // SAFETY: the two inputs live until the end of the call.
+    unsafe { SendInput(2, keys.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
+}
+
+/// Apart from the controller's thread: Windows drops a slow key hook.
+fn listen_keys(app: &AppHandle) {
+    APP.set(app.clone()).ok();
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // SAFETY: the function lives as long as the program, and the messages belong to this thread.
+        unsafe {
+            if SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), GetModuleHandleW(std::ptr::null()), 0).is_null() {
+                return crate::log::write(&app, &format!("Windows+1: {}", std::io::Error::last_os_error()));
+            }
+            let mut message: MSG = std::mem::zeroed();
+            while GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) > 0 {}
+        }
+    });
+}
+
+/// The button was pressed, or the program was called again with `--home`.
+pub fn press(app: &AppHandle) {
+    if overlay::shown() {
+        return overlay::leave(app);
+    }
+    if !in_front() {
+        if let Some(game) = overlay::wanted(app) {
+            if overlay::show(app, &game) {
+                return hold(app, overlay::WINDOW);
+            }
+        }
+    }
+    hold(app, "main");
 }
 
 fn on_button(app: &AppHandle, down: bool) {
     if down {
         if system::settings(app).home_button {
-            hold(app);
+            // Apart: showing windows takes a while, and the reports keep arriving.
+            let app = app.clone();
+            std::thread::spawn(move || press(&app));
         }
-    } else if let Some(until) = held().as_mut().filter(|t| **t > Instant::now()) {
+    } else if let Some(hold) = held().as_mut().filter(|h| h.until > Instant::now()) {
         // Some launchers only react when the button is released.
-        *until = Instant::now() + HOLD;
+        hold.until = Instant::now() + HOLD;
     }
 }
 
@@ -198,6 +356,7 @@ fn listen(mut on_report: impl FnMut(HANDLE, u32, &[u8])) -> Result<(), String> {
 }
 
 pub fn start(app: &AppHandle) {
+    listen_keys(app);
     let app = app.clone();
     std::thread::spawn(move || {
         let mut down: HashMap<usize, bool> = HashMap::new();
@@ -205,6 +364,9 @@ pub fn start(app: &AppHandle) {
             let Some(now) = ps_down(product, report) else { return };
             if down.insert(device as usize, now).unwrap_or(false) != now {
                 on_button(&app, now);
+            }
+            if let Some(battery) = read_battery(product, report) {
+                *BATTERY.lock().unwrap_or_else(|e| e.into_inner()) = Some(battery);
             }
         });
         if let Err(e) = done {
@@ -239,6 +401,10 @@ mod tests {
         assert_eq!(ps_down(shock, &report(0x11, 78, 9)), Some(true));
         assert_eq!(ps_down(sense, &[0x01]), None);
         assert_eq!(ps_down(sense, &[]), None);
+        let mut usb = vec![0; 64];
+        (usb[0], usb[53]) = (0x01, 0x18);
+        assert_eq!(read_battery(sense, &usb), Some((85, true)));
+        assert_eq!(read_battery(sense, &report(0x01, 78, 7)), None);
     }
 
     /// Shows what the connected controller sends, for 20 s:

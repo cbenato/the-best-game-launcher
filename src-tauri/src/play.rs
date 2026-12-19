@@ -25,8 +25,8 @@ pub struct Running {
     /// Being followed, even those that have not appeared yet, with the number of the opening.
     tracked: Mutex<HashMap<String, (u64, Watch)>>,
     openings: AtomicU64,
-    /// With the process open now. Only these get the badge.
-    open: Mutex<HashSet<String>>,
+    /// With the process open now, and since when. Only these get the badge.
+    open: Mutex<HashMap<String, i64>>,
     cancelled: Mutex<HashSet<String>>,
 }
 
@@ -36,7 +36,19 @@ fn lock<T>(ids: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Running {
     pub fn ids(&self) -> HashSet<String> {
-        lock(&self.open).clone()
+        lock(&self.open).keys().cloned().collect()
+    }
+
+    /// The game opened last, among those open, and when.
+    #[cfg(windows)]
+    pub fn latest(&self) -> Option<(String, i64)> {
+        lock(&self.open).iter().max_by_key(|(_, at)| **at).map(|(id, at)| (id.clone(), *at))
+    }
+
+    /// Processes of an open game.
+    #[cfg(windows)]
+    pub fn pids(&self, id: &str) -> HashSet<u32> {
+        self.followed(id).map(|(_, watch)| watch.running(&processes())).unwrap_or_default()
     }
 
     /// Starts an opening: forgets an old cancellation.
@@ -74,7 +86,7 @@ impl Running {
 
     /// The process appeared.
     fn opened(&self, id: &str) {
-        lock(&self.open).insert(id.into());
+        lock(&self.open).insert(id.into(), now());
     }
 
     /// Stops following this opening, if it is still the current one.
@@ -236,6 +248,10 @@ pub fn track(app: &AppHandle, id: String, watch: Watch) {
                     total += step;
                 } else {
                     app.state::<Running>().opened(&id);
+                    #[cfg(windows)]
+                    if crate::system::settings(&app).overlay {
+                        crate::overlay::prepare(&app);
+                    }
                     app.emit("played", &id).ok();
                     app.emit("launch", (&id, "running")).ok();
                 }
@@ -254,6 +270,8 @@ pub fn track(app: &AppHandle, id: String, watch: Watch) {
         save(total);
         let running = app.state::<Running>();
         running.finish(&id, opening);
+        #[cfg(windows)]
+        crate::overlay::retire(&app);
         app.emit("played", &id).ok();
         // Closed and opened again: the notice belongs to the new opening.
         if running.followed(&id).is_none() {
