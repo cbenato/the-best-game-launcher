@@ -14,6 +14,9 @@ A launcher for Windows, Linux and macOS that brings together, in a single librar
 - **Organization:** favorites, collections, automatic collections, saved views, status, badges and custom fields.
 - **Mouse, keyboard and controller:** the selection follows the mouse pointer, and the arrows continue from where it stopped.
 - **Full-screen mode:** controller, on-screen keyboard, screen saver and a random game picker.
+- **Close game:** the options menu of a running game ends it right away, along with everything it opened, without going through its exit screens. Progress that was not saved is lost.
+- **PS button (Windows):** on a DualSense or DualShock 4, it brings the launcher to the front, ahead of Steam Big Picture and other launchers. The launcher must be open, which includes the system tray. **Windows + 1** does the same from the keyboard, and any other button can, by running the program with `--home`.
+- **In-game overlay (Windows):** with a game opened by the launcher, the PS button or Windows + 1 first shows options over it: back to the game, its page, screenshot, close game, volume, processor, video card and memory use, controller battery, and controls for whatever is playing, such as Spotify or YouTube Music. Pressing it again opens the launcher in full screen. Connect a YouTube Music account to pick recent playlists. Nothing is injected into the game; one in exclusive full screen minimizes, so prefer borderless. Each of them can be turned off in Settings > System.
 - **Wishlist:** date and price on the Steam store, with release and sale notices.
 - **Appearance:** colors, fonts, density, background images, and themes in folders or `.zip` files.
 - **Extensions:** local programs that run when a game opens or closes. None runs unless you turn it on.
@@ -135,7 +138,7 @@ The launcher works without any key. With them, it finds more covers and informat
 
 ## Internet
 
-The app uses the Steam store and image servers, GameTDB, libretro-database and libretro-thumbnails to get covers, info and trailers. SteamGridDB and IGDB are only used with your key. Requests carry the game's name or number. Those about your Steam account also carry your SteamID. Wishlist prices come from the Brazilian Steam store.
+The app uses the Steam store and image servers, GameTDB, libretro-database and libretro-thumbnails to get covers, info and trailers. SteamGridDB and IGDB are only used with your key. Requests carry the game's name or number. Those about your Steam account also carry your SteamID. Wishlist prices come from the Brazilian Steam store. YouTube Music is only contacted if you connect it or choose one of its playlists; its site runs in a window of its own, apart from the launcher's data.
 
 ## Structure
 

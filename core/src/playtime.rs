@@ -77,6 +77,19 @@ impl Watch {
             found.extend(children);
         }
     }
+
+    /// What has to end to close the game: its processes and everything they opened, helpers included.
+    pub fn tree(&self, all: &[Process]) -> HashSet<u32> {
+        let mut found = self.running(all);
+        loop {
+            let before = found.len();
+            let children = all.iter().filter(|p| found.contains(&p.parent) && !self.before.contains(&p.pid)).map(|p| p.pid);
+            found.extend(children.collect::<Vec<_>>());
+            if found.len() == before {
+                return found;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -111,6 +124,22 @@ mod tests {
         ];
         assert_eq!(watch.running(&all), HashSet::from([1, 2, 3]), "the Windows folder does not count");
         assert_eq!(watch.running(&all[1..]), HashSet::new());
+    }
+
+    #[test]
+    fn closing_takes_the_helpers_of_the_game_only() {
+        let watch = Watch { dir: Some(r"D:\Games\Game".into()), before: HashSet::from([1, 9]), ..Watch::default() };
+        let all = [
+            p(1, 0, r"C:\Steam\steam.exe"),
+            p(2, 1, r"D:\Games\Game\game.exe"),
+            p(3, 2, r"D:\Games\Game\CrashHandler.exe"),
+            p(4, 3, r"C:\Windows\System32\conhost.exe"),
+            p(5, 1, r"C:\Other\other.exe"),
+            // Already open before the game, which got the number of its old parent.
+            p(9, 2, r"C:\Other\old.exe"),
+        ];
+        assert_eq!(watch.tree(&all), HashSet::from([2, 3, 4]));
+        assert_eq!(watch.tree(&all[..1]), HashSet::new(), "a closed game has nothing to end");
     }
 
     #[cfg(windows)]

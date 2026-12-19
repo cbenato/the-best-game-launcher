@@ -31,7 +31,7 @@ pub enum OnLaunch {
     Tray,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct System {
     /// Closing the window leaves the app in the tray.
@@ -41,10 +41,22 @@ pub struct System {
     windowed: bool,
     /// Global shortcut keys, like `Ctrl+Alt+J`.
     hotkey: Option<String>,
+    /// The controller's Home button brings up the launcher. Only on Windows.
+    pub home_button: bool,
+    /// Windows+1 does the same as that button.
+    pub home_key: bool,
+    /// Over a game, they open the overlay first.
+    pub overlay: bool,
     /// Back up saves with Ludusavi when the game closes.
     pub auto_saves: bool,
     /// Interface language; here it applies to the tray menu and the texts fetched from the internet.
     language: Option<String>,
+}
+
+impl Default for System {
+    fn default() -> Self {
+        Self { tray: false, on_launch: OnLaunch::Keep, windowed: false, hotkey: None, home_button: true, home_key: true, overlay: true, auto_saves: false, language: None }
+    }
 }
 
 impl System {
@@ -177,6 +189,11 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     if let Err(e) = set_hotkey(app, s.hotkey.as_deref()) {
         crate::log::write(app, &e);
     }
+    #[cfg(windows)]
+    {
+        crate::home::set_shortcut(s.home_key);
+        crate::home::start(app);
+    }
     place(app, &s);
     if !std::env::args().any(|a| a == HIDDEN_ARG) {
         app.state::<Opening>().0.store(true, Ordering::SeqCst);
@@ -195,6 +212,15 @@ pub fn on_shortcut(app: &AppHandle) {
 }
 
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
+    if window.label() != "main" {
+        #[cfg(windows)]
+        on_helper_event(window, event);
+        return;
+    }
+    // The hidden windows do not keep the app open.
+    if matches!(event, WindowEvent::Destroyed) {
+        window.app_handle().exit(0);
+    }
     if matches!(event, WindowEvent::Focused(false) | WindowEvent::CloseRequested { .. }) {
         remember_monitor(window);
     }
@@ -203,6 +229,36 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             api.prevent_close();
             window.hide().ok();
         }
+    }
+}
+
+/// The overlay and the music site: closing them only hides them.
+#[cfg(windows)]
+fn on_helper_event(window: &Window, event: &WindowEvent) {
+    use crate::{home, music, overlay};
+    let app = window.app_handle();
+    let overlay = window.label() == overlay::WINDOW;
+    match event {
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            if overlay {
+                overlay::hide(app);
+            } else {
+                window.hide().ok();
+                music::rest(app);
+            }
+        }
+        // The person went to another window. Between one window and the next there may be none in front.
+        WindowEvent::Focused(false) if overlay && overlay::shown() && !home::holding() => {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(250));
+                if overlay::shown() && !home::holding() && home::elsewhere() {
+                    overlay::hide(&app);
+                }
+            });
+        }
+        _ => {}
     }
 }
 
@@ -316,6 +372,8 @@ pub fn set_system(app: AppHandle, data: State<UserData>, view: SystemView) -> Re
     }
     let json = serde_json::to_string(&new).map_err(|e| e.to_string())?;
     data.with(|db| db.set_setting(KEY, &json))?;
+    #[cfg(windows)]
+    crate::home::set_shortcut(new.home_key);
     update_tray(&app, &new);
     Ok(())
 }
@@ -507,6 +565,13 @@ mod tests {
         assert_eq!(disks.iter().map(|d| (d.name.as_str(), d.free)).collect::<Vec<_>>(), [("/", 60 * 1024), ("/mnt/My Games", 150 * 1024)]);
         assert_eq!(drive_of(&disks, Path::new("/mnt/My Games/a.iso")), "/mnt/My Games");
         assert_eq!(drive_of(&disks, Path::new("/mnt/Other/a.iso")), "/");
+    }
+
+    #[test]
+    fn home_button_is_on_until_turned_off() {
+        let read = |json: &str| serde_json::from_str::<System>(json).unwrap().home_button;
+        assert!(read(r#"{"tray":true}"#), "settings saved before the option existed");
+        assert!(!read(r#"{"home_button":false}"#));
     }
 
     #[test]

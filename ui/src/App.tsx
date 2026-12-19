@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Button from './Button'
 import { SOURCE_LABEL, STATUS_LABEL, type Item, type Status } from './data'
 import {
-  deleteShortcut, windowReady, fetchCover, fileUrl, getExtensions, getThemeStyle, getUpdate, refreshWishes, runExtension, fetchDetails, install, launchItem, onDropFiles, removeMissing, loadLibrary, onPlayed, savePrefs, scanEmulators, setFavorite, setFullscreen, setHidden, setInCollection, setStatus,
+  deleteShortcut, windowReady, fetchCover, fileUrl, getExtensions, getThemeStyle, getUpdate, refreshWishes, runExtension, fetchDetails, install, launchItem, onDropFiles, onOpenPage, removeMissing, loadLibrary, onPlayed, savePrefs, scanEmulators, setFavorite, setFullscreen, setHidden, setInCollection, setStatus,
   type Collection, type Extension,
 } from './api'
 import { focusFirstCard, startNavigation, topDialog } from './nav'
@@ -192,6 +192,7 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
       .catch(fail)
     const off = [
       onPlayed(() => reload().catch(fail)),
+      onOpenPage(setPage),
       onDropFiles((paths) => {
         const files = droppedPrograms(paths)
         if (files.length === 0) return fail(t('Drop an .exe, .lnk, .bat, .cmd or .url file'))

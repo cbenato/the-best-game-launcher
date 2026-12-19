@@ -16,6 +16,7 @@ pub fn practice() -> bool {
 
 #[cfg(windows)]
 pub fn open(launch: &Launch) -> Result<(), String> {
+    crate::home::release();
     if practice() {
         return Ok(());
     }

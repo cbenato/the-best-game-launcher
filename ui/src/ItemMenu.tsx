@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { getManual, openFolder, openManual, openStore, setInCollection, type Collection } from './api'
+import { closeGame, getManual, onWindows, openFolder, openManual, openStore, resumeGame, setInCollection, type Collection } from './api'
 import { playLabel, type ItemActions } from './Card'
 import { canInstall, STATUS_LABEL, type Item, type Status } from './data'
 import Icon, { type IconName } from './Icon'
@@ -111,6 +111,8 @@ export default function ItemMenu({ at, item, actions, pins, collections, onColle
       {page === 'main' && (
         <div key="main">
           {canInstall(item) ? entry(t('Install'), () => actions.install(item), { icon: 'install' }) : entry(playLabel(item), () => actions.play(item), { disabled: item.missing, icon: 'play' })}
+          {item.running && onWindows && entry(t('Back to the game'), () => resumeGame([item, ...(item.copies ?? [])].map((i) => i.id)).catch(onError), { icon: 'play' })}
+          {item.running && entry(t('Close game'), () => closeGame(item).catch(onError), { danger: true, icon: 'close' })}
           {entry(t('View details'), () => actions.open(item), { icon: 'info' })}
           <hr />
           {entry(item.favorite ? t('Remove from favorites') : t('Favorite'), () => actions.favorite(item, !item.favorite), { icon: 'favorite' })}

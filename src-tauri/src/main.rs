@@ -5,10 +5,18 @@ mod emulation;
 mod extras;
 mod found;
 mod history;
+#[cfg(windows)]
+mod home;
 mod log;
+#[cfg(windows)]
+mod media;
+#[cfg(windows)]
+mod music;
 #[cfg(windows)]
 mod icon;
 mod open;
+#[cfg(windows)]
+mod overlay;
 mod packs;
 mod paths;
 mod play;
@@ -625,12 +633,25 @@ mod tests {
 }
 
 fn main() {
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default()
+        // While the window system reads the raw keyboard, Windows hides the keys from our own hook
+        // whenever one of our windows is in front (see `home`).
+        .device_event_filter(tauri::DeviceEventFilter::Always);
     #[cfg(not(windows))]
     let builder = builder.plugin(tauri_plugin_dialog::init());
     builder
         // Opening again brings up the existing window, even from the tray.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| system::show(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            // Lets another button or program do the same as the controller's Home.
+            #[cfg(windows)]
+            if args.iter().any(|a| a == "--home") {
+                let app = app.clone();
+                std::thread::spawn(move || home::press(&app));
+                return;
+            }
+            let _ = args;
+            system::show(app)
+        }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _, event| {
@@ -701,6 +722,31 @@ fn main() {
             details::get_backdrops,
             get_stores,
             cancel_launch,
+            play::close_game,
+            #[cfg(windows)]
+            overlay::overlay_info,
+            #[cfg(windows)]
+            overlay::resume_game,
+            #[cfg(windows)]
+            overlay::overlay_launcher,
+            #[cfg(windows)]
+            overlay::overlay_close_game,
+            #[cfg(windows)]
+            overlay::overlay_screenshot,
+            #[cfg(windows)]
+            media::media_art,
+            #[cfg(windows)]
+            media::media_action,
+            #[cfg(windows)]
+            media::set_volume,
+            #[cfg(windows)]
+            music::music_playlists,
+            #[cfg(windows)]
+            music::music_play,
+            #[cfg(windows)]
+            music::music_connect,
+            #[cfg(windows)]
+            music::music_disconnect,
             system::get_system,
             system::set_system,
             system::window_ready,

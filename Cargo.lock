@@ -499,7 +499,7 @@ dependencies = [
 
 [[package]]
 name = "clauncher"
-version = "0.3.4"
+version = "0.3.5"
 dependencies = [
  "clauncher-core",
  "image",
