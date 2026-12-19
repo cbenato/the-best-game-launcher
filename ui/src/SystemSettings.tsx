@@ -10,6 +10,7 @@ const ON_LAUNCH: [System['on_launch'], string][] = [
   ['tray', t('Go to the tray')],
 ]
 const LANGUAGES: [Language, string][] = [['en', 'English'], ['pt-BR', 'Português']]
+const WINDOWS = navigator.userAgent.includes('Windows')
 const MODIFIERS = ['Control', 'Alt', 'Shift', 'Meta']
 
 /** Pressed keys, in the core's format, or `undefined` while the combination is incomplete. */
@@ -61,7 +62,7 @@ export default function SystemSettings() {
       fail(e)
     }
   }
-  const check = (key: 'tray' | 'autostart' | 'auto_saves', label: string) => (
+  const check = (key: 'tray' | 'autostart' | 'home_button' | 'auto_saves', label: string) => (
     <label className="check">
       <input type="checkbox" checked={system[key]} onChange={(e) => save({ [key]: e.target.checked })} />
       {label}
@@ -117,6 +118,7 @@ export default function SystemSettings() {
           {system.hotkey && !recording && <Button variant="subtle" onClick={() => save({ hotkey: null })}>{t('Turn off')}</Button>}
         </div>
       </div>
+      {WINDOWS && check('home_button', t('The PS button on the controller brings up the launcher, ahead of Steam and others'))}
       <h3>{t('Saves')}</h3>
       {check('auto_saves', t('If Ludusavi is installed, back up saves when a game closes'))}
       <UpdateSettings />

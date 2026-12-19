@@ -14,6 +14,8 @@ A launcher for Windows, Linux and macOS that brings together, in a single librar
 - **Organization:** favorites, collections, automatic collections, saved views, status, badges and custom fields.
 - **Mouse, keyboard and controller:** the selection follows the mouse pointer, and the arrows continue from where it stopped.
 - **Full-screen mode:** controller, on-screen keyboard, screen saver and a random game picker.
+- **Close game:** the options menu of a running game ends it right away, along with everything it opened, without going through its exit screens. Progress that was not saved is lost.
+- **PS button (Windows):** on a DualSense or DualShock 4, it brings the launcher to the front, even over a game, Steam Big Picture or another launcher. The launcher must be open, which includes the system tray. Turn it off in Settings > System.
 - **Wishlist:** date and price on the Steam store, with release and sale notices.
 - **Appearance:** colors, fonts, density, background images, and themes in folders or `.zip` files.
 - **Extensions:** local programs that run when a game opens or closes. None runs unless you turn it on.

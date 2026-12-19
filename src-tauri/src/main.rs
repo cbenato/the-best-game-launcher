@@ -5,6 +5,8 @@ mod emulation;
 mod extras;
 mod found;
 mod history;
+#[cfg(windows)]
+mod home;
 mod log;
 #[cfg(windows)]
 mod icon;
@@ -701,6 +703,7 @@ fn main() {
             details::get_backdrops,
             get_stores,
             cancel_launch,
+            play::close_game,
             system::get_system,
             system::set_system,
             system::window_ready,

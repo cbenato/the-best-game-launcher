@@ -31,7 +31,7 @@ pub enum OnLaunch {
     Tray,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct System {
     /// Closing the window leaves the app in the tray.
@@ -41,10 +41,18 @@ pub struct System {
     windowed: bool,
     /// Global shortcut keys, like `Ctrl+Alt+J`.
     hotkey: Option<String>,
+    /// The controller's Home button brings up the launcher. Only on Windows.
+    pub home_button: bool,
     /// Back up saves with Ludusavi when the game closes.
     pub auto_saves: bool,
     /// Interface language; here it applies to the tray menu and the texts fetched from the internet.
     language: Option<String>,
+}
+
+impl Default for System {
+    fn default() -> Self {
+        Self { tray: false, on_launch: OnLaunch::Keep, windowed: false, hotkey: None, home_button: true, auto_saves: false, language: None }
+    }
 }
 
 impl System {
@@ -177,6 +185,8 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     if let Err(e) = set_hotkey(app, s.hotkey.as_deref()) {
         crate::log::write(app, &e);
     }
+    #[cfg(windows)]
+    crate::home::start(app);
     place(app, &s);
     if !std::env::args().any(|a| a == HIDDEN_ARG) {
         app.state::<Opening>().0.store(true, Ordering::SeqCst);
@@ -507,6 +517,13 @@ mod tests {
         assert_eq!(disks.iter().map(|d| (d.name.as_str(), d.free)).collect::<Vec<_>>(), [("/", 60 * 1024), ("/mnt/My Games", 150 * 1024)]);
         assert_eq!(drive_of(&disks, Path::new("/mnt/My Games/a.iso")), "/mnt/My Games");
         assert_eq!(drive_of(&disks, Path::new("/mnt/Other/a.iso")), "/");
+    }
+
+    #[test]
+    fn home_button_is_on_until_turned_off() {
+        let read = |json: &str| serde_json::from_str::<System>(json).unwrap().home_button;
+        assert!(read(r#"{"tray":true}"#), "settings saved before the option existed");
+        assert!(!read(r#"{"home_button":false}"#));
     }
 
     #[test]

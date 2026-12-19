@@ -1,13 +1,14 @@
-//! Counts play time: follows the process of what the launcher opened.
+//! Counts play time: follows the process of what the launcher opened, and ends it when asked.
 
 use crate::UserData;
 use clauncher_core::playtime::{Process, Watch};
 use clauncher_core::{Item, ItemKind, Source};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 /// How long to wait for the game to appear. The store may update it before opening.
 const WAIT: Duration = Duration::from_secs(10 * 60);
@@ -15,18 +16,21 @@ const POLL: Duration = Duration::from_secs(3);
 /// Time without the process before ending: some games close the starter before opening the window.
 const GRACE: Duration = Duration::from_secs(20);
 const SAVE_EVERY: i64 = 30;
+/// How long the processes of a closed game have to disappear.
+const CLOSE_LIMIT: Duration = Duration::from_secs(5);
 
 /// What was opened by the launcher.
 #[derive(Default)]
 pub struct Running {
-    /// Being followed, even those that have not appeared yet.
-    tracked: Mutex<HashSet<String>>,
+    /// Being followed, even those that have not appeared yet, with the number of the opening.
+    tracked: Mutex<HashMap<String, (u64, Watch)>>,
+    openings: AtomicU64,
     /// With the process open now. Only these get the badge.
     open: Mutex<HashSet<String>>,
     cancelled: Mutex<HashSet<String>>,
 }
 
-fn lock(ids: &Mutex<HashSet<String>>) -> MutexGuard<'_, HashSet<String>> {
+fn lock<T>(ids: &Mutex<T>) -> MutexGuard<'_, T> {
     ids.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -48,9 +52,24 @@ impl Running {
         lock(&self.cancelled).contains(id)
     }
 
-    /// Starts following. `false` if it already was.
-    fn track(&self, id: &str) -> bool {
-        lock(&self.tracked).insert(id.into())
+    /// Starts following and returns the number of the opening. `None` if it already was.
+    fn track(&self, id: &str, watch: &Watch) -> Option<u64> {
+        let mut tracked = lock(&self.tracked);
+        if tracked.contains_key(id) {
+            return None;
+        }
+        let opening = self.openings.fetch_add(1, Ordering::Relaxed);
+        tracked.insert(id.into(), (opening, watch.clone()));
+        Some(opening)
+    }
+
+    fn followed(&self, id: &str) -> Option<(u64, Watch)> {
+        lock(&self.tracked).get(id).cloned()
+    }
+
+    /// Still the same opening: the game was not closed here, nor opened again since.
+    fn follows(&self, id: &str, opening: u64) -> bool {
+        lock(&self.tracked).get(id).is_some_and(|(n, _)| *n == opening)
     }
 
     /// The process appeared.
@@ -58,9 +77,13 @@ impl Running {
         lock(&self.open).insert(id.into());
     }
 
-    fn finish(&self, id: &str) {
-        lock(&self.open).remove(id);
-        lock(&self.tracked).remove(id);
+    /// Stops following this opening, if it is still the current one.
+    fn finish(&self, id: &str, opening: u64) {
+        let mut tracked = lock(&self.tracked);
+        if tracked.get(id).is_some_and(|(n, _)| *n == opening) {
+            tracked.remove(id);
+            lock(&self.open).remove(id);
+        }
     }
 }
 
@@ -188,9 +211,10 @@ pub fn track(app: &AppHandle, id: String, watch: Watch) {
     let data = app.state::<UserData>();
     let Ok(session) = data.with(|db| db.start_session(&id, now())) else { return };
     app.emit("played", &id).ok();
-    if !watch.can_track() || !app.state::<Running>().track(&id) {
+    if !watch.can_track() {
         return;
     }
+    let Some(opening) = app.state::<Running>().track(&id, &watch) else { return };
     let app = app.clone();
     std::thread::spawn(move || {
         let data = app.state::<UserData>();
@@ -204,6 +228,9 @@ pub fn track(app: &AppHandle, id: String, watch: Watch) {
             // With the PC suspended, the interval becomes huge: counts only the normal one.
             let step = last.elapsed().min(POLL * 3);
             last = Instant::now();
+            if !app.state::<Running>().follows(&id, opening) {
+                break;
+            }
             if !watch.running(&processes()).is_empty() {
                 if seen.is_some() {
                     total += step;
@@ -225,27 +252,111 @@ pub fn track(app: &AppHandle, id: String, watch: Watch) {
             }
         }
         save(total);
-        app.state::<Running>().finish(&id);
+        let running = app.state::<Running>();
+        running.finish(&id, opening);
         app.emit("played", &id).ok();
-        app.emit("launch", (&id, "done")).ok();
+        // Closed and opened again: the notice belongs to the new opening.
+        if running.followed(&id).is_none() {
+            app.emit("launch", (&id, "done")).ok();
+        }
         if seen.is_some() {
             crate::extras::after_game(&app, &data, &id);
         }
     });
 }
 
+/// Ends a process right away, without letting it ask anything.
+#[cfg(windows)]
+fn kill(pid: u32) {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+    // SAFETY: the handle is closed right after.
+    unsafe {
+        if let Ok(handle) = OpenProcess(PROCESS_TERMINATE, false, pid) {
+            let _ = TerminateProcess(handle, 1);
+            let _ = CloseHandle(handle);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn kill(pid: u32) {
+    std::process::Command::new("/bin/kill").args(["-KILL", &pid.to_string()]).output().ok();
+}
+
+/// Ends the game and everything it opened, until nothing is left.
+fn end(watch: &Watch) -> Result<(), String> {
+    let start = Instant::now();
+    let mut clear = false;
+    loop {
+        let all = processes();
+        let tree = watch.tree(&all);
+        // Twice in a row: a starter may have been opening another program when it ended.
+        if tree.is_empty() && std::mem::replace(&mut clear, true) {
+            return Ok(());
+        }
+        if start.elapsed() > CLOSE_LIMIT {
+            return Err("The game did not close. If it runs as administrator, close it from its own window".into());
+        }
+        if !tree.is_empty() {
+            clear = false;
+            tree.into_iter().for_each(kill);
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// Closes by force the copies of a game that are open. What was not saved in it is lost.
+#[tauri::command(async)]
+pub fn close_game(app: AppHandle, running: State<Running>, ids: Vec<String>) -> Result<(), String> {
+    let open = running.ids();
+    for id in ids.iter().filter(|id| open.contains(*id)) {
+        let Some((opening, watch)) = running.followed(id) else { continue };
+        end(&watch)?;
+        running.finish(id, opening);
+        app.emit("played", id).ok();
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+    use super::Watch;
+
     #[test]
     fn only_marks_as_open_after_the_process_appears() {
         let running = super::Running::default();
-        assert!(running.track("a"));
-        assert!(!running.track("a"), "does not follow it twice");
+        let first = running.track("a", &Watch::default()).unwrap();
+        assert!(running.track("a", &Watch::default()).is_none(), "does not follow it twice");
         assert!(running.ids().is_empty());
         running.opened("a");
         assert!(running.ids().contains("a"));
-        running.finish("a");
-        assert!(running.ids().is_empty() && running.track("a"));
+        running.finish("a", first);
+        assert!(running.ids().is_empty() && !running.follows("a", first));
+        let second = running.track("a", &Watch::default()).unwrap();
+        running.opened("a");
+        running.finish("a", first);
+        assert!(running.follows("a", second) && running.ids().contains("a"), "the old opening does not end the new one");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn closes_a_program_and_its_children() {
+        let exe = std::path::PathBuf::from(std::env::var("SystemRoot").unwrap()).join(r"System32\cmd.exe");
+        let watch = Watch { exe: Some(exe.clone()), before: super::processes().iter().map(|p| p.pid).collect(), ..Watch::default() };
+        // Own copy of the list: only the program opened here may be ended.
+        let mut child = std::process::Command::new(&exe).args(["/c", "ping -n 60 127.0.0.1 >nul"]).spawn().unwrap();
+        let mine = |all: &[super::Process]| all.iter().filter(|p| p.parent == child.id()).map(|p| p.pid).collect::<Vec<_>>();
+        let start = std::time::Instant::now();
+        let mut ping = Vec::new();
+        while !super::processes().iter().any(|p| p.parent == child.id() && p.exe.ends_with("PING.EXE")) && start.elapsed().as_secs() < 10 {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        ping.extend(mine(&super::processes()));
+        assert!(!ping.is_empty());
+        super::end(&watch).unwrap();
+        assert!(child.wait().unwrap().code() == Some(1));
+        assert!(!super::processes().iter().any(|p| ping.contains(&p.pid) && p.parent == child.id()));
     }
 
     #[test]

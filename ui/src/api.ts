@@ -260,12 +260,14 @@ export interface System {
   /** Open in a window, and not in full screen. */
   windowed: boolean
   hotkey: string | null
+  /** The controller's Home button brings up the launcher. Only on Windows. */
+  home_button: boolean
   auto_saves: boolean
   language: Language | null
   autostart: boolean
 }
 export const getSystem = async (): Promise<System> =>
-  inTauri ? invoke('get_system') : { tray: false, on_launch: 'keep', windowed: false, hotkey: null, auto_saves: false, language: null, autostart: false }
+  inTauri ? invoke('get_system') : { tray: false, on_launch: 'keep', windowed: false, hotkey: null, home_button: true, auto_saves: false, language: null, autostart: false }
 export const setSystem = (view: System) => invoke<void>('set_system', { view })
 /** Path of the saved backup, or `null` if the person canceled. */
 export const exportBackup = () => invoke<string | null>('export_backup')
@@ -343,6 +345,8 @@ export const restoreSaves = (id: string) => invoke<number>('restore_saves', { id
 
 export type LaunchStep = 'before' | 'opening' | 'waiting' | 'running' | 'done'
 export const cancelLaunch = (id: string) => invoke<void>('cancel_launch', { id })
+/** Closes the game by force, in whichever of its copies is open. */
+export const closeGame = (item: Item) => invoke<void>('close_game', { ids: [item, ...(item.copies ?? [])].map((i) => i.id) })
 export function onLaunchStep(run: (id: string, step: LaunchStep) => void): () => void {
   if (!inTauri) return () => {}
   const off = listen<[string, LaunchStep]>('launch', (e) => run(...e.payload))
