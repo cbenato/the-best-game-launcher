@@ -1,8 +1,8 @@
 # The Best Game Launcher
 
-[![The Best Game Launcher trailer](https://img.youtube.com/vi/BtMmT3QrQI4/maxresdefault.jpg)](https://youtu.be/BtMmT3QrQI4)
+[![The Best Game Launcher trailer](https://img.youtube.com/vi/UVeO3LGB3yM/maxresdefault.jpg)](https://youtu.be/UVeO3LGB3yM)
 
-[Watch the trailer](https://youtu.be/BtMmT3QrQI4)
+[Watch the trailer](https://youtu.be/UVeO3LGB3yM)
 
 A launcher for Windows, Linux and macOS that brings together, in a single library, the games installed from your stores, the shortcuts you create and the games of your emulators. Everything stays on your PC: there is no account, no server of ours and no data collection.
 
