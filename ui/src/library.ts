@@ -48,6 +48,10 @@ export function joinCopies(items: Item[], links: Record<string, string>): Item[]
   })
 }
 
+/** Marks the games that were asked to open, in whichever copy. One already running does not need it. */
+export const markStarting = (items: Item[], starting: ReadonlySet<string>): Item[] =>
+  starting.size === 0 ? items : items.map((i) => (!i.running && [i, ...(i.copies ?? [])].some((c) => starting.has(c.id)) ? { ...i, starting: true } : i))
+
 /** What to open in an item: itself or, if it left the PC, the first installed copy. */
 export const launchable = (item: Item): Item => (item.gone && item.copies?.find((c) => !c.missing)) || item
 

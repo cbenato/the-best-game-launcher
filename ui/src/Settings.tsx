@@ -19,6 +19,7 @@ interface Props {
   onKeyChange: () => void
   /** Opens the first-time wizard again. */
   onSetup: () => void
+  onGuide: () => void
   /** An extension was turned on or off. */
   onExtensions: () => void
 }
@@ -26,7 +27,7 @@ interface Props {
 const TABS = [t('Appearance'), t('Images'), t('Stores'), t('Emulators'), t('Library'), t('Extensions'), t('System')] as const
 
 /** Settings: appearance, SteamGridDB key, emulators, collections and hidden items. */
-export default function Settings({ prefs, onPrefs, library, onClose, onKeyChange, onSetup, onExtensions }: Props) {
+export default function Settings({ prefs, onPrefs, library, onClose, onKeyChange, onSetup, onGuide, onExtensions }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [tab, setTab] = useState<(typeof TABS)[number]>(t('Appearance'))
   useEffect(() => {
@@ -54,6 +55,10 @@ export default function Settings({ prefs, onPrefs, library, onClose, onKeyChange
           dialog.current?.close()
           onSetup()
         }}>{t('Setup assistant')}</Button>
+        <Button variant="subtle" icon="info" onClick={() => {
+          dialog.current?.close()
+          onGuide()
+        }}>{t('Quick guide')}</Button>
       </div>
     </dialog>
   )

@@ -2,7 +2,7 @@ import Button, { Choices } from './Button'
 import UpdateSettings from './UpdateSettings'
 import { useEffect, useState } from 'react'
 import { exportBackup, getSystem, importBackup, onWindows, setSystem, type System } from './api'
-import { musicConnect, musicDisconnect } from './overlayApi'
+import { musicConnect, musicDisconnect, onMusicConnected } from './overlayApi'
 import { language, setLanguage, t, type Language } from './i18n'
 
 const ON_LAUNCH: [System['on_launch'], string][] = [
@@ -46,7 +46,10 @@ export default function SystemSettings() {
   const [recording, setRecording] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [message, setMessage] = useState('')
+  const [connecting, setConnecting] = useState(false)
   const fail = (e: unknown) => setMessage(String(e))
+  const connected = () => setMessage(t('YouTube Music is connected. Your playlists are in the overlay.'))
+  useEffect(() => onMusicConnected(connected), [])
   useEffect(() => {
     getSystem().then(setValues, (e) => setMessage(String(e)))
   }, [])
@@ -126,7 +129,10 @@ export default function SystemSettings() {
           {(system.home_button || system.home_key) && check('overlay', t('With a game open, show the options over it first'))}
           <p>{t('Connect your YouTube Music account to choose recent playlists without leaving the game. The sign-in stays in a window of its own on this PC.')}</p>
           <div className="actions">
-            <Button icon="link" onClick={() => musicConnect().catch(fail)}>{t('Connect YouTube Music')}</Button>
+            <Button icon="link" busy={connecting} onClick={() => {
+              setConnecting(true)
+              musicConnect().then((now) => now.connected && connected(), fail).finally(() => setConnecting(false))
+            }}>{t('Connect YouTube Music')}</Button>
             <Button variant="subtle" onClick={() => musicDisconnect().then(() => setMessage(t('YouTube Music was disconnected.')), fail)}>{t('Disconnect')}</Button>
           </div>
         </>

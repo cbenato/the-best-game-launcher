@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadLibrary, resumeGame } from './api'
 import Button from './Button'
+import Bar from './Bar'
 import Glyph from './Glyph'
 import type { Item } from './data'
 import { duration } from './format'
 import { locale, t } from './i18n'
 import { startNavigation } from './nav'
 import {
-  closeFromOverlay, mediaAction, mediaArt, musicConnect, musicPlay, musicPlaylists, onOverlay, openLauncher, overlayInfo, setVolume, takeScreenshot,
+  closeFromOverlay, mediaAction, mediaArt, mediaSeek, musicConnect, musicPlay, musicPlaylists, onOverlay, openLauncher, overlayInfo, setVolume, takeScreenshot,
   type OverlayInfo, type Playlists,
 } from './overlayApi'
 
@@ -104,6 +105,14 @@ export default function Overlay() {
   const control = (action: Parameters<typeof mediaAction>[0]) => mediaAction(action).then(refresh, fail)
   const volume = info.volume
   const change = (level: number, muted = false) => setVolume(Math.max(0, Math.min(100, level)), muted).then(refresh, fail)
+  // The player takes a moment to tell its new position.
+  const seek = (position: number) => mediaSeek(position).then(() => new Promise((r) => setTimeout(r, 400))).then(refresh, fail)
+  const connect = () => {
+    setLoading(true)
+    musicConnect().then((now) => {
+      if (now.connected) setLists(now)
+    }, fail).finally(() => setLoading(false))
+  }
   const suggest = () => {
     setLoading(true)
     musicPlaylists(true).then(setLists, fail).finally(() => setLoading(false))
@@ -150,7 +159,7 @@ export default function Overlay() {
               {media && media.length > 0 && (
                 <div className="song-time">
                   <small>{clock(media.position)}</small>
-                  <progress max={media.length} value={media.position} aria-label={t('Song position')} />
+                  <Bar key={song} label={t('Song position')} max={media.length} value={media.position} text={clock} disabled={!media.seek} onSet={seek} />
                   <small>{clock(media.length)}</small>
                 </div>
               )}
@@ -165,7 +174,7 @@ export default function Overlay() {
             <div className="overlay-volume" data-nav>
               <button type="button" aria-label={volume[1] ? t('Unmute') : t('Mute')} aria-pressed={volume[1]} onClick={() => change(volume[0], !volume[1])}><Glyph name={volume[1] ? 'muted' : 'volume'} /></button>
               <button type="button" aria-label={t('Lower the volume')} onClick={() => change(volume[0] - VOLUME_STEP)}><Glyph name="minus" /></button>
-              <meter min={0} max={100} value={volume[1] ? 0 : volume[0]} aria-label={t('Volume')} />
+              <Bar live label={t('Volume')} max={100} value={volume[1] ? 0 : volume[0]} text={(v) => `${v}%`} onSet={(level) => change(level)} />
               <button type="button" aria-label={t('Raise the volume')} onClick={() => change(volume[0] + VOLUME_STEP)}><Glyph name="add" /></button>
               <b>{volume[1] ? t('Muted') : `${volume[0]}%`}</b>
             </div>
@@ -185,7 +194,7 @@ export default function Overlay() {
           )}
           {!lists.connected && (
             <div className="actions" data-nav>
-              <Button icon="link" onClick={() => musicConnect().catch(fail)}>{t('Connect an account')}</Button>
+              <Button icon="link" busy={loading} onClick={connect}>{t('Connect an account')}</Button>
               {lists.items.length === 0 && <Button variant="subtle" busy={loading} onClick={suggest}>{t('Use without an account')}</Button>}
             </div>
           )}

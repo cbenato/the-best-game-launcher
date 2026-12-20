@@ -6,6 +6,7 @@
 
 use crate::{overlay, system};
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
@@ -21,7 +22,7 @@ use windows_sys::Win32::UI::Input::{
     RIDEV_INPUTSINK, RIDI_DEVICEINFO, RID_DEVICE_INFO, RID_INPUT, RIM_TYPEHID,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, CreateWindowExW, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowLongPtrW, GetWindowThreadProcessId,
+    CallNextHookEx, CreateWindowExW, DispatchMessageW, GetClassNameW, GetForegroundWindow, GetMessageW, GetWindowLongPtrW, GetWindowThreadProcessId,
     SetForegroundWindow, SetWindowsHookExW, ShowWindowAsync, GWL_EXSTYLE, HC_ACTION, HWND_MESSAGE, KBDLLHOOKSTRUCT, LLKHF_ALTDOWN, MSG,
     SW_SHOWMINNOACTIVE, WH_KEYBOARD_LL, WM_INPUT, WM_INPUT_DEVICE_CHANGE, WM_KEYDOWN, WM_SYSKEYDOWN, WS_EX_TOPMOST,
 };
@@ -111,6 +112,29 @@ pub fn elsewhere() -> bool {
     !matches!(front_pid(), 0) && !in_front()
 }
 
+/// Whether a program belongs to Windows itself, by its path.
+fn of_windows(exe: &Path, root: &Path) -> bool {
+    let parts = |p: &Path| p.components().map(|c| c.as_os_str().to_ascii_lowercase()).collect::<Vec<_>>();
+    parts(exe).starts_with(&parts(root))
+}
+
+/// Whether the window in front is a part of Windows, like the Alt+Tab list, the Start menu or the taskbar.
+/// They stay above the others too, and minimizing one breaks it until Windows restarts it.
+fn windows_in_front() -> bool {
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    // In doubt, it is left alone.
+    crate::play::program_path(front_pid()).is_none_or(|exe| of_windows(&exe, Path::new(&root)))
+}
+
+/// Whether the list of Alt+Tab or Windows+Tab is open: the person is choosing a window.
+fn choosing() -> bool {
+    let mut name = [0u16; 64];
+    // SAFETY: the buffer lives until the end of the call, which receives its size.
+    let length = unsafe { GetClassNameW(GetForegroundWindow(), name.as_mut_ptr(), name.len() as i32) };
+    let name = String::from_utf16_lossy(&name[..length.max(0) as usize]);
+    matches!(name.as_str(), "XamlExplorerHostIslandWindow" | "ForegroundStaging" | "MultitaskingViewFrame")
+}
+
 /// Puts any window in front of the others.
 pub fn to_front(window: HWND) {
     // SAFETY: the zeroed input is a mouse that did not move, and it lives until the end of the call.
@@ -131,7 +155,7 @@ fn bring(app: &AppHandle, label: &str) {
         unsafe {
             // A window that stays above all the others would cover the launcher even without the focus.
             let front = GetForegroundWindow();
-            if label == "main" && !in_front() && GetWindowLongPtrW(front, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0 {
+            if label == "main" && !in_front() && GetWindowLongPtrW(front, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0 && !windows_in_front() {
                 ShowWindowAsync(front, SW_SHOWMINNOACTIVE);
             }
         }
@@ -159,7 +183,7 @@ pub fn hold(app: &AppHandle, window: &'static str) {
     std::thread::spawn(move || loop {
         std::thread::sleep(CHECK);
         // The person chose another window: it is theirs, not of a launcher that barged in.
-        if SWITCHING.swap(false, Ordering::SeqCst) || (!in_front() && is_down(VK_LBUTTON)) {
+        if SWITCHING.swap(false, Ordering::SeqCst) || choosing() || (!in_front() && is_down(VK_LBUTTON)) {
             *held() = None;
             overlay::hide(&app);
             return;
@@ -260,14 +284,18 @@ pub fn press(app: &AppHandle) {
     if overlay::shown() {
         return overlay::leave(app);
     }
-    if !in_front() {
-        if let Some(game) = overlay::wanted(app) {
-            if overlay::show(app, &game) {
-                return hold(app, overlay::WINDOW);
-            }
-        }
+    if in_front() || !show_overlay(app) {
+        hold(app, "main");
     }
-    hold(app, "main");
+}
+
+/// Opens the overlay over the game that is open, if there is one.
+pub fn show_overlay(app: &AppHandle) -> bool {
+    let open = overlay::wanted(app).is_some_and(|game| overlay::show(app, &game));
+    if open {
+        hold(app, overlay::WINDOW);
+    }
+    open
 }
 
 fn on_button(app: &AppHandle, down: bool) {
@@ -405,6 +433,15 @@ mod tests {
         (usb[0], usb[53]) = (0x01, 0x18);
         assert_eq!(read_battery(sense, &usb), Some((85, true)));
         assert_eq!(read_battery(sense, &report(0x01, 78, 7)), None);
+    }
+
+    #[test]
+    fn never_minimizes_windows_itself() {
+        let root = Path::new(r"C:\WINDOWS");
+        assert!(of_windows(Path::new(r"C:\Windows\explorer.exe"), root), "the Alt+Tab list");
+        assert!(of_windows(Path::new(r"C:\Windows\SystemApps\x\SearchHost.exe"), root));
+        assert!(!of_windows(Path::new(r"C:\Program Files (x86)\Steam\steamwebhelper.exe"), root));
+        assert!(!of_windows(Path::new(r"C:\WindowsGames\game.exe"), root));
     }
 
     /// Shows what the connected controller sends, for 20 s:

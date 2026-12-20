@@ -40,7 +40,7 @@ function Featured({ item, items, actions, onWheel }: { item: Item; items: Item[]
           {(id) => <FeaturedText item={items.find((i) => i.id === id) ?? item} />}
         </Crossfade>
         <div className="actions">
-          <Button variant="primary" icon="play" hint="a" data-start onClick={() => actions.play(item)}>
+          <Button variant="primary" icon="play" hint="a" data-start aria-busy={item.starting} onClick={() => actions.play(item)}>
             {playLabel(item)}
           </Button>
           <Button icon="info" hint="y" onClick={() => actions.open(item)}>{t('Details')}</Button>

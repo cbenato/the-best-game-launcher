@@ -179,7 +179,7 @@ export default function GameDetails({ item, items, pins, hiddenFields, actions, 
           <div data-top>
             <Title item={item} logo={d?.logo} />
             <div className="actions">
-              <Button variant="primary" size="l" icon={item.missing ? 'install' : 'play'} data-play disabled={item.missing && !canInstall(item)} onClick={() => (item.missing ? actions.install : actions.play)(item)}>
+              <Button variant="primary" size="l" icon={item.missing ? 'install' : 'play'} data-play aria-busy={item.starting} disabled={item.missing && !canInstall(item)} onClick={() => (item.missing ? actions.install : actions.play)(item)}>
                 {canInstall(item) ? t('Install') : item.missing ? t('Not installed') : playLabel(item)}
               </Button>
               <Button aria-pressed={item.favorite ?? false} onClick={() => actions.favorite(item, !item.favorite)}>

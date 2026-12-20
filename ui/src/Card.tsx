@@ -25,7 +25,8 @@ export interface ItemActions {
   status: (item: Item, status: Status | null, finished?: number) => void
 }
 
-export const playLabel = (item: Item) => (item.kind && item.kind !== 'game' ? t('Open') : t('Play'))
+export const playLabel = (item: Item) =>
+  item.starting ? t('Starting…') : item.running ? t('Running') : item.kind && item.kind !== 'game' ? t('Open') : t('Play')
 
 export function Star({ on }: { on?: boolean }) {
   return (
@@ -56,7 +57,7 @@ export default function Card({ item, actions, onFocus, selected, onSelect }: {
             <Star on={item.favorite} />
           </button>
         </div>
-        {item.running ? <RunningBadge /> : item.missing && <span className="badge">{t('Not installed')}</span>}
+        {item.running ? <RunningBadge /> : item.starting ? <span className="badge">{t('Starting…')}</span> : item.missing && <span className="badge">{t('Not installed')}</span>}
         {item.badge && <span className="badge own" style={{ background: item.color, color: item.color && readable(item.color) }}>{item.badge}</span>}
         <button
           className="play"

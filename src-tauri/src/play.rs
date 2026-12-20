@@ -103,30 +103,34 @@ pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
+/// Path of a program that is open, when the system allows seeing it.
+#[cfg(windows)]
+pub fn program_path(pid: u32) -> Option<PathBuf> {
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    let mut buffer = [0u16; 1024];
+    let mut length = buffer.len() as u32;
+    // SAFETY: the buffer lives until the end of the call, and the handle is closed right after.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let read = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut length);
+        let _ = CloseHandle(handle);
+        read.ok()?;
+    }
+    Some(PathBuf::from(String::from_utf16_lossy(&buffer[..length as usize])))
+}
+
 /// Windows processes with the program path, when the system allows seeing it.
 #[cfg(windows)]
 pub fn processes() -> Vec<Process> {
-    use windows::core::PWSTR;
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
     };
-    use windows::Win32::System::Threading::{
-        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-    };
 
-    let path = |pid: u32| -> Option<PathBuf> {
-        let mut buffer = [0u16; 1024];
-        let mut length = buffer.len() as u32;
-        // SAFETY: the buffer lives until the end of the call, and the handle is closed right after.
-        unsafe {
-            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-            let read = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut length);
-            let _ = CloseHandle(handle);
-            read.ok()?;
-        }
-        Some(PathBuf::from(String::from_utf16_lossy(&buffer[..length as usize])))
-    };
     let mut all = Vec::new();
     // SAFETY: the structure declares its own size, as the API requires.
     unsafe {
@@ -136,7 +140,7 @@ pub fn processes() -> Vec<Process> {
         while more {
             let pid = entry.th32ProcessID;
             let end = entry.szExeFile.iter().position(|c| *c == 0).unwrap_or(0);
-            let exe = path(pid).unwrap_or_else(|| String::from_utf16_lossy(&entry.szExeFile[..end]).into());
+            let exe = program_path(pid).unwrap_or_else(|| String::from_utf16_lossy(&entry.szExeFile[..end]).into());
             all.push(Process { pid, parent: entry.th32ParentProcessID, exe });
             more = Process32NextW(snapshot, &mut entry).is_ok();
         }
