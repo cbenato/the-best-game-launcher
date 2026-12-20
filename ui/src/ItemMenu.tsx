@@ -110,7 +110,7 @@ export default function ItemMenu({ at, item, actions, pins, collections, onColle
       <b>{page === 'remove' ? t('Remove {0}?', item.name) : item.name}</b>
       {page === 'main' && (
         <div key="main">
-          {canInstall(item) ? entry(t('Install'), () => actions.install(item), { icon: 'install' }) : entry(playLabel(item), () => actions.play(item), { disabled: item.missing, icon: 'play' })}
+          {canInstall(item) ? entry(t('Install'), () => actions.install(item), { icon: 'install' }) : !item.running && entry(playLabel(item), () => actions.play(item), { disabled: item.missing || item.starting, icon: 'play' })}
           {item.running && onWindows && entry(t('Back to the game'), () => resumeGame([item, ...(item.copies ?? [])].map((i) => i.id)).catch(onError), { icon: 'play' })}
           {item.running && entry(t('Close game'), () => closeGame(item).catch(onError), { danger: true, icon: 'close' })}
           {entry(t('View details'), () => actions.open(item), { icon: 'info' })}

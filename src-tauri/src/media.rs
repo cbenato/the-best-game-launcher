@@ -27,6 +27,8 @@ pub struct Playing {
     /// Where the song is and how long it is, in seconds. Zero when the player does not tell.
     position: i64,
     length: i64,
+    /// The player accepts going to another point of the song.
+    seek: bool,
 }
 
 /// Units in which Windows measures time, per second.
@@ -81,6 +83,7 @@ pub fn playing() -> Option<Playing> {
         playing,
         position,
         length,
+        seek: length > 0 && can.as_ref().is_some_and(|c| c.IsPlaybackPositionEnabled().unwrap_or(false)),
         previous: can.as_ref().is_some_and(|c| c.IsPreviousEnabled().unwrap_or(false)),
         next: can.as_ref().is_some_and(|c| c.IsNextEnabled().unwrap_or(false)),
     })
@@ -114,6 +117,17 @@ pub fn media_action(action: String) -> Result<(), String> {
         _ => return Err("Unknown action".into()),
     };
     asked.and_then(|a| a.join()).map(|_| ()).map_err(text)
+}
+
+/// Goes to a point of the song, in seconds.
+#[tauri::command(async)]
+pub fn media_seek(position: i64) -> Result<(), String> {
+    let Some(session) = session().map_err(text)? else { return Err("Nothing is playing".into()) };
+    let position = position.clamp(0, i64::MAX / TICKS) * TICKS;
+    match session.TryChangePlaybackPositionAsync(position).and_then(|a| a.join()).map_err(text)? {
+        true => Ok(()),
+        false => Err("The player did not accept the new position".into()),
+    }
 }
 
 /// Pauses every player, before another starts.

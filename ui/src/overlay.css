@@ -20,9 +20,6 @@
 .glyph .wave { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .overlay-actions .glyph { margin-right: .2rem; }
 .song-time { display: grid; grid-template-columns: auto 1fr auto; gap: .7rem; align-items: center; margin-top: .9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.song-time progress { width: 100%; height: .3rem; border: 0; border-radius: 99px; appearance: none; }
-.song-time progress::-webkit-progress-bar { border-radius: 99px; background: var(--control); }
-.song-time progress::-webkit-progress-value { border-radius: 99px; background: var(--text); }
 .player { display: flex; justify-content: center; align-items: center; gap: 1.6rem; }
 :is(.player, .overlay-volume) button { display: grid; place-items: center; width: 2.8rem; height: 2.8rem; border-radius: 50%; color: var(--muted); transition: transform .14s ease-out, color .14s ease-out, background .14s ease-out; }
 :is(.player, .overlay-volume) button:is(:hover, :focus) { background: var(--control); color: var(--text); }
@@ -34,9 +31,6 @@
 .player .main .glyph { width: 2.3rem; height: 2.3rem; }
 .overlay-volume { display: grid; grid-template-columns: auto auto 1fr auto 5.5rem; gap: .5rem; align-items: center; }
 .overlay-volume b { text-align: right; font-variant-numeric: tabular-nums; }
-.overlay-volume meter { width: 100%; height: .4rem; border: 0; border-radius: 99px; background: var(--control); }
-.overlay-volume meter::-webkit-meter-bar { height: .4rem; border: 0; border-radius: 99px; background: var(--control); }
-.overlay-volume meter::-webkit-meter-optimum-value { border-radius: 99px; background: var(--text); }
 .overlay-lists { display: flex; gap: .8rem; padding: .4rem; overflow: auto hidden; scrollbar-width: none; }
 .overlay-lists button { position: relative; flex: none; width: 9rem; padding: .4rem; border-radius: 10px; text-align: left; }
 .overlay-lists button:is(:hover, :focus) { background: var(--control); }
@@ -45,3 +39,10 @@
 .overlay > footer { display: flex; justify-content: space-between; gap: 2rem; color: #fff; }
 .overlay-lists .go { position: absolute; top: 6.1rem; right: .8rem; display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border-radius: 50%; background: var(--text); color: var(--bg); box-shadow: 0 4px 12px rgba(0, 0, 0, .5); opacity: 0; transition: opacity .14s ease-out; }
 .overlay-lists button:is(:hover, :focus) .go { opacity: 1; }
+/* The whole height answers to the click, not only the thin line. */
+.song-bar { width: 100%; height: 1.4rem; margin: 0; background: none; appearance: none; cursor: pointer; }
+.song-bar::-webkit-slider-runnable-track { height: .35rem; border-radius: 99px; background: linear-gradient(90deg, var(--text) var(--at), var(--control) var(--at)); transition: height .12s ease-out; }
+.song-bar:not(:disabled):hover::-webkit-slider-runnable-track { height: .5rem; }
+.song-bar::-webkit-slider-thumb { width: .9rem; height: .9rem; margin-top: -.275rem; border-radius: 50%; background: var(--text); opacity: 0; appearance: none; }
+.song-bar:not(:disabled):hover::-webkit-slider-thumb { margin-top: -.2rem; opacity: 1; }
+.song-bar:disabled { cursor: default; }

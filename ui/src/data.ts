@@ -16,6 +16,8 @@ export interface Item {
   seconds?: number
   /** Opened by the launcher and running now. */
   running?: boolean
+  /** Asked to open a moment ago, and not seen running yet. */
+  starting?: boolean
   /** Icon URL, used when there is no cover. */
   icon?: string
   /** Local cover URL, already converted for the app window. */

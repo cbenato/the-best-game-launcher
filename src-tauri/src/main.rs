@@ -738,6 +738,8 @@ fn main() {
             #[cfg(windows)]
             media::media_action,
             #[cfg(windows)]
+            media::media_seek,
+            #[cfg(windows)]
             media::set_volume,
             #[cfg(windows)]
             music::music_playlists,

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ago, duration, hours, size } from '../src/format.ts'
 import { themeCss, themeLook, luminance, readable, readPrefs, defaultLook, variables } from '../src/prefs.ts'
-import { AUTO, droppedPrograms, groupItems, joinCopies, launchable, moveTo, orderSections, related, seriesOf } from '../src/library.ts'
+import { AUTO, droppedPrograms, groupItems, joinCopies, markStarting, launchable, moveTo, orderSections, related, seriesOf } from '../src/library.ts'
 import { keepsCaret } from '../src/nav.ts'
 import { score, search } from '../src/search.ts'
 import { recap, span, summarize } from '../src/period.ts'
@@ -156,4 +156,12 @@ test('a theme only changes what it may and does not reach the internet', () => {
   assert.ok(css.includes('url("asset:background.jpg")'))
   assert.ok(!css.includes('a.b/c') && !css.includes('..'))
   assert.ok(css.includes('"\\201C"'))
+})
+
+test('a game being opened is marked in whichever copy, until it runs', () => {
+  const item = (id: string, more = {}) => ({ id, name: id, source: 'steam' as const, hue: 0, ...more })
+  const games = [item('a', { copies: [item('a2')] }), item('b', { running: true }), item('c')]
+  const marked = markStarting(games, new Set(['a2', 'b']))
+  assert.deepEqual(marked.map((i) => i.starting ?? false), [true, false, false])
+  assert.equal(markStarting(games, new Set()), games)
 })

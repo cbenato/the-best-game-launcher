@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Button from './Button'
 import { SOURCE_LABEL, STATUS_LABEL, type Item, type Status } from './data'
 import {
-  deleteShortcut, windowReady, fetchCover, fileUrl, getExtensions, getThemeStyle, getUpdate, refreshWishes, runExtension, fetchDetails, install, launchItem, onDropFiles, onOpenPage, removeMissing, loadLibrary, onPlayed, savePrefs, scanEmulators, setFavorite, setFullscreen, setHidden, setInCollection, setStatus,
+  deleteShortcut, windowReady, fetchCover, fileUrl, getExtensions, getThemeStyle, getUpdate, refreshWishes, runExtension, fetchDetails, install, launchItem, onDropFiles, onOpenPage, removeMissing, loadLibrary, onLaunchStep, onPlayed, onWindows, resumeGame, savePrefs, scanEmulators, setFavorite, setFullscreen, setHidden, setInCollection, setStatus,
   type Collection, type Extension,
 } from './api'
 import { focusFirstCard, startNavigation, topDialog } from './nav'
-import { AUTO, isAuto, isPage, type Auto, droppedPrograms, groupItems, launchable, moveTo, orderSections, type Group, type Section } from './library'
+import { AUTO, isAuto, isPage, type Auto, droppedPrograms, groupItems, launchable, markStarting, moveTo, orderSections, type Group, type Section } from './library'
 import { type SavedView, applyLook, themeCss, type Prefs, type Sort, type TvPrefs } from './prefs'
 import { search } from './search'
 import Backdrop from './Backdrop'
@@ -33,6 +33,7 @@ import SaveView from './SaveView'
 import SectionBar from './SectionBar'
 import Settings from './Settings'
 import Setup, { resumingSetup } from './Setup'
+import Guide from './Guide'
 import ShortcutForm from './ShortcutForm'
 import Stats from './Stats'
 import TvPage from './TvPage'
@@ -73,7 +74,10 @@ const RESIZED = 150
 
 /** On the home screen the bar is one line: only the main sections and tools. The rest stays in the palette (Ctrl+K). */
 const HOME_BAR: Section[] = ['home', 'all', 'emulator', 'tv', 'stats']
-const HOME_TOOLS: string[] = ['command', 'settings', 'power', 'exit', 'full']
+const HOME_TOOLS: string[] = ['command', 'info', 'settings', 'power', 'exit', 'full']
+/** How long a game may take to appear before it can be opened again. Apps and sites are not followed. */
+const OPENING = 15_000
+const OPENING_APP = 4000
 /** The stores and shortcuts, which leave the bar for a row of their own under "Games". */
 const STORES_OF = (order: Section[]) => order.filter((s) => !HOME_BAR.includes(s))
 
@@ -87,7 +91,8 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
   const [collections, setCollections] = useState<Collection[]>([])
   const [loaded, setLoaded] = useState(false)
   /** Everything that can appear, including account games that are not on the PC. */
-  const everything = useMemo(() => library.filter((i) => !i.hidden || prefs.showHidden), [library, prefs.showHidden])
+  const [starting, setStarting] = useState<ReadonlySet<string>>(new Set())
+  const everything = useMemo(() => markStarting(library.filter((i) => !i.hidden || prefs.showHidden), starting), [library, prefs.showHidden, starting])
   const items = useMemo(() => everything.filter((i) => !i.owned && !i.hidden), [everything])
   const [errors, setErrors] = useState<string[]>([])
   const [notice, setNotice] = useState<{ text: string; error: boolean; undo?: () => void }>({ text: '', error: false })
@@ -105,6 +110,7 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
   const [dropped, setDropped] = useState<string[]>([])
   const [setup, setSetup] = useState(!saved.setup || resumingSetup())
   const [wizard, setWizard] = useState(false)
+  const [guide, setGuide] = useState(false)
   const [wishing, setWishing] = useState(false)
   const [extensions, setExtensions] = useState<Extension[]>([])
   const loadExtensions = useCallback(() => getExtensions().then((all) => setExtensions(all.filter((e) => e.enabled && e.event === 'command')), () => undefined), [])
@@ -233,7 +239,15 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
   useEffect(() => {
     document.documentElement.classList.toggle('tv', tv)
   }, [tv])
-  const opening = useRef('')
+  /** Being opened now, with the timer that gives up waiting. Outside the state, for clicks that come together. */
+  const opening = useRef(new Map<string, number>())
+  const settle = useCallback((id: string) => {
+    clearTimeout(opening.current.get(id))
+    if (opening.current.delete(id)) setStarting(new Set(opening.current.keys()))
+  }, [])
+  useEffect(() => onLaunchStep((id, step) => {
+    if (step === 'running') settle(id)
+  }), [settle])
   const lastSurprise = useRef('')
 
   const updateLibrary = async () => {
@@ -250,18 +264,21 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
 
   const play = async (chosen: Item, copy?: Item) => {
     const item = copy ?? launchable(chosen)
-    // Avoids opening twice with repeated clicks on the controller.
-    if (opening.current === item.id) return
-    opening.current = item.id
+    const ids = [chosen, ...(chosen.copies ?? [])].map((i) => i.id)
+    if (chosen.running) return onWindows ? resumeGame(ids).catch(fail) : say(t('{0} is already running.', chosen.name))
+    // Repeated clicks do not open it twice.
+    if (ids.some((id) => opening.current.has(id))) return
+    opening.current.set(item.id, 0)
+    setStarting(new Set(opening.current.keys()))
     say(t('Opening {0}…', item.name))
     try {
       await launchItem(item)
-      setTimeout(() => {
-        opening.current = ''
-        say('')
-      }, 4000)
+      // It may have appeared while this was on its way.
+      const wait = item.kind && item.kind !== 'game' ? OPENING_APP : OPENING
+      if (opening.current.has(item.id)) opening.current.set(item.id, window.setTimeout(() => settle(item.id), wait))
+      setTimeout(() => say(''), OPENING_APP)
     } catch (e) {
-      opening.current = ''
+      settle(item.id)
       fail(e)
     }
   }
@@ -505,6 +522,7 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
     { name: t('Power'), detail: t('Command'), run: () => setPower(true) },
     { name: t('Wishlist'), detail: t('Command'), run: () => setWishing(true) },
     ...extensions.map((e) => ({ name: e.name, detail: t('Extension'), run: () => runExtension(e.id).then(() => say(t('{0} started.', e.name)), fail) })),
+    { name: t('Quick guide'), detail: t('Command'), run: () => setGuide(true) },
     { name: t('Setup assistant'), detail: t('Command'), run: () => setSetup(true) },
     { name: t('Set up a console'), detail: t('Command'), run: () => setWizard(true) },
     { name: t('Find games on this PC'), detail: t('Command'), run: () => setSearching(true) },
@@ -650,6 +668,7 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
       ['add', t('Add shortcut'), () => setShortcut(null)],
     ],
     [
+      ['info', t('Quick guide'), () => setGuide(true)],
       ['settings', t('Settings'), () => setSettings(true)],
       ...(tv ? [['power', t('Power'), () => setPower(true)] as Tool] : []),
       tv ? ['exit', t('Exit full screen'), toggleFullscreen] : ['full', t('Full screen'), toggleFullscreen],
@@ -889,9 +908,11 @@ export default function App({ saved, fullscreen }: { saved: Prefs; fullscreen: b
           onClose={() => setSettings(false)}
           onKeyChange={() => refresh().catch(fail)}
           onSetup={() => setSetup(true)}
+          onGuide={() => setGuide(true)}
           onExtensions={loadExtensions}
         />
       )}
+      {guide && <Guide onClose={() => setGuide(false)} />}
       {wishing && <Wishes onClose={() => setWishing(false)} />}
       {palette && <Palette commands={commands()} onClose={() => setPalette(false)} />}
       {menu && menuItem && (

@@ -12,6 +12,8 @@ export interface Playing {
   /** Seconds. Zero when the player does not tell. */
   position: number
   length: number
+  /** The player accepts going to another point. */
+  seek: boolean
 }
 
 export interface OverlayInfo {
@@ -41,7 +43,7 @@ export interface Playlists {
 
 const SAMPLE: OverlayInfo = {
   shown: true, id: null, started: Date.now() / 1000 - 4300,
-  media: { title: 'Song', artist: 'Artist', app: 'Spotify', playing: true, previous: true, next: true, position: 74, length: 215 },
+  media: { title: 'Song', artist: 'Artist', app: 'Spotify', playing: true, previous: true, next: true, position: 74, length: 215, seek: true },
   volume: [60, false], load: { cpu: 23, gpu: 71, memory: 48 }, battery: [75, false],
 }
 const SAMPLE_LISTS: Playlists = { connected: true, items: ['Focus', 'Rock', 'Road trip', 'Lo-fi'].map((title) => ({ id: title, title, detail: 'Playlist', image: '' })) }
@@ -59,6 +61,8 @@ export const closeFromOverlay = (id: string) => invoke<void>('overlay_close_game
 export const takeScreenshot = (name: string) => invoke<string>('overlay_screenshot', { name })
 
 export const mediaAction = (action: 'toggle' | 'next' | 'previous') => invoke<void>('media_action', { action })
+/** Goes to a point of the song, in seconds. */
+export const mediaSeek = (position: number) => invoke<void>('media_seek', { position: Math.round(position) })
 export const setVolume = (level: number, muted: boolean) => invoke<void>('set_volume', { level, muted })
 /** Address of the cover of what is playing. Whoever asks releases it. */
 export async function mediaArt(): Promise<string | undefined> {
@@ -69,5 +73,12 @@ export async function mediaArt(): Promise<string | undefined> {
 
 export const musicPlaylists = async (refresh: boolean): Promise<Playlists> => (inTauri ? invoke('music_playlists', { refresh }) : SAMPLE_LISTS)
 export const musicPlay = (id: string) => invoke<void>('music_play', { id })
-export const musicConnect = () => invoke<void>('music_connect')
+/** With an account already in the site, its playlists. Otherwise the sign-in page opens and the list comes empty. */
+export const musicConnect = () => invoke<Playlists>('music_connect')
+/** The person finished signing in. */
+export function onMusicConnected(run: () => void): () => void {
+  if (!inTauri) return () => {}
+  const off = listen('music', run)
+  return () => void off.then((f) => f())
+}
 export const musicDisconnect = () => invoke<void>('music_disconnect')

@@ -27,7 +27,7 @@ export interface Actions {
   type: (field: HTMLInputElement) => void
 }
 
-const FOCUSABLE = 'button:not(:disabled):not([tabindex="-1"]), input:not(:disabled), textarea, [data-card]'
+const FOCUSABLE = 'button:not(:disabled):not([tabindex="-1"]), input:not(:disabled):not([tabindex="-1"]), textarea, [data-card]'
 const TEXT = 'input:not([type=checkbox], [type=color], [type=range])'
 
 /** The arrow still has text to move through. Only at the end does it move to the neighboring control. */
