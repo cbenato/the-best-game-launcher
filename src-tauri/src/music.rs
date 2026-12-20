@@ -33,14 +33,14 @@ pub struct Playlists {
     items: Vec<Playlist>,
 }
 
-/// Reads the data the site puts in its own pages: the library, in order of recent activity, and then
-/// the home page. Without an account, the home page still brings some playlists.
+/// With an account, asks for the library the way the site itself does, in order of recent activity, and then
+/// for the mixes made for the person. The home page completes the list and, without an account, is all there is.
+/// What proves the account to the site is read and used inside its own page, and never leaves it.
 const READ: &str = r#"(() => {
   if (!location.hostname.endsWith('music.youtube.com') || !window.ytcfg) return 'loading'
   window.__recent = null
   const signed = !!ytcfg.get('LOGGED_IN')
-  const read = async (path) => {
-    const html = await (await fetch(path, { credentials: 'include' })).text()
+  const collect = (pages) => {
     const found = []
     const walk = (o) => {
       if (!o || typeof o !== 'object') return
@@ -55,14 +55,33 @@ const READ: &str = r#"(() => {
       }
       Object.values(o).forEach(walk)
     }
-    for (const [, data] of html.matchAll(/initialData\.push\(\{path: '\\\/browse'.*?data: '(.*?)'\}\)/gs)) {
-      const plain = data.replace(/\\x([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\\\/g, '\\')
-      walk(JSON.parse(plain))
-    }
+    pages.forEach(walk)
     return found
   }
-  const pages = signed ? ['/library', '/'] : ['/']
-  Promise.all(pages.map((p) => read(p).catch(() => []))).then((all) => {
+  const home = async () => {
+    const html = await (await fetch('/', { credentials: 'include' })).text()
+    const pages = []
+    for (const [, data] of html.matchAll(/initialData\.push\(\{path: '\\\/browse'.*?data: '(.*?)'\}\)/gs)) {
+      const plain = data.replace(/\\x([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\\\/g, '\\')
+      pages.push(JSON.parse(plain))
+    }
+    return collect(pages)
+  }
+  const cookie = (name) => document.cookie.split('; ').find((c) => c.startsWith(name + '='))?.slice(name.length + 1)
+  const browse = async (browseId) => {
+    const now = Math.floor(Date.now() / 1000)
+    const proof = new TextEncoder().encode([now, cookie('SAPISID') ?? cookie('__Secure-3PAPISID'), location.origin].join(' '))
+    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-1', proof))].map((b) => b.toString(16).padStart(2, '0')).join('')
+    const answer = await fetch('/youtubei/v1/browse?prettyPrint=false', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'X-Goog-AuthUser': String(ytcfg.get('SESSION_INDEX') ?? 0), Authorization: `SAPISIDHASH ${now}_${hash}` },
+      body: JSON.stringify({ context: ytcfg.get('INNERTUBE_CONTEXT'), browseId }),
+    })
+    return collect([await answer.json()])
+  }
+  const library = signed ? ['FEmusic_library_landing', 'FEmusic_liked_playlists', 'FEmusic_mixed_for_you'].map(browse) : []
+  Promise.all([...library, home()].map((p) => p.catch(() => []))).then((all) => {
     const seen = new Set()
     const items = all.flat().filter((p) => p.title && !seen.has(p.id) && seen.add(p.id)).slice(0, 12)
     window.__recent = { connected: signed, items }
